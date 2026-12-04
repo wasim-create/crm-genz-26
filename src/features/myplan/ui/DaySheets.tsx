@@ -209,7 +209,7 @@ export const TimeSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
     >
       <div className="space-y-5">
         <div>
-          <div className="mb-2 text-[17px] font-bold text-slate-900">Earlier or later</div>
+          <div className="mb-2 text-[17px] font-bold text-slate-900">Move to a different time</div>
           <div className="flex flex-wrap gap-2">
             {chips.map(c => (
               <button
@@ -237,7 +237,7 @@ export const TimeSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
           <div className="text-[20px] font-extrabold text-slate-900">{format12h(actual)}</div>
           {actual !== target && <p className="text-amber-800">That’s the earliest you can get there after the stop before it.</p>}
           {pushedLater > 0 && <p className="text-slate-700">This moves {pushedLater} later stop{pushedLater === 1 ? '' : 's'} too.</p>}
-          {slot.locked && <p className="text-indigo-800">This was a locked appointment — it stays locked at the new time.</p>}
+          {slot.locked && <p className="text-indigo-800">This was booked with the dealer, so it stays booked at the new time.</p>}
         </Card>
         {newWarnings.map((w, i) => (
           <div key={i} className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[15px] text-amber-950">
@@ -362,7 +362,7 @@ export const ReplanSheet: React.FC<{ date: string; onClose: () => void }> = ({ d
         </Card>
       ) : (
         <div className="space-y-2">
-          <p className="text-[16px] text-slate-700">Here’s how the rest of your day would look from where you are now. Locked appointments don’t move.</p>
+          <p className="text-[16px] text-slate-700">Here’s how the rest of your day would look from where you are now. Booked times don’t move.</p>
           {preview.changes.map(c => (
             <Card key={c.slotId} className="flex items-center justify-between gap-3 p-4">
               <span className="text-[17px] font-semibold text-slate-900">{c.name}</span>

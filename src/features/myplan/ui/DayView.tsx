@@ -436,7 +436,7 @@ export const DayView: React.FC = () => {
           <div className="flex items-center gap-3">
             <Inbox className="h-6 w-6 text-slate-500" />
             <div>
-              <div className="text-[17px] font-semibold text-slate-900">Plan-later basket</div>
+              <div className="text-[17px] font-semibold text-slate-900">Basket</div>
               <div className="text-[15px] text-slate-600">{basket.length} dealerships waiting to be planned</div>
             </div>
           </div>
@@ -493,7 +493,7 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
       <EmptyState
         icon={<CalendarPlus className="h-7 w-7" />}
         title={`Nothing planned for ${date === today ? 'today' : formatDayLong(date)}`}
-        text="Add a dealership, or pull something in from your plan-later basket."
+        text="Add a dealership, or put something from your basket on today."
         action={
           readOnly ? undefined : (
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -514,7 +514,7 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
 
   const parts = [
     visits ? `${visits} visit${visits === 1 ? '' : 's'}` : '',
-    calls ? `${calls} call${calls === 1 ? '' : 's'} / Meet${calls === 1 ? '' : 's'}` : '',
+    calls ? `${calls} call${calls === 1 ? '' : 's'} or Google Meet${calls === 1 ? '' : 's'}` : '',
     meetings ? `${meetings} meeting${meetings === 1 ? '' : 's'}` : '',
     msgs ? `${msgs} email${msgs === 1 ? '' : 's'} / text${msgs === 1 ? '' : 's'}` : ''
   ].filter(Boolean);
@@ -580,7 +580,7 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
               {!readOnly && w.slotId && (
                 <div className="mt-2 flex flex-wrap gap-2 pl-7">
                   <Button variant="secondary" onClick={() => openSheet({ kind: 'move', slotId: w.slotId! })}>
-                    Move or change
+                    Can't make it?
                   </Button>
                   <Button variant="ghost" onClick={() => openSheet({ kind: 'edit', slotId: w.slotId! })}>
                     Edit
@@ -863,7 +863,7 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {actions}
             <Button variant="ghost" onClick={() => openSheet(target.target.kind === 'block' ? { kind: 'edit', slotId: target.id } : { kind: 'move', slotId: target.id })}>
-              {target.target.kind === 'block' ? 'Change or remove' : "Can't do it?"}
+              {target.target.kind === 'block' ? 'Change or remove' : "Can't make it?"}
             </Button>
           </div>
         }

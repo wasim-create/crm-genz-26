@@ -46,11 +46,11 @@ export const BandChip: React.FC<{ band: DistanceBand; miles: number }> = ({ band
       : band === 'edge'
         ? 'bg-amber-50 text-amber-900 border-amber-300'
         : 'bg-rose-50 text-rose-800 border-rose-300';
-  const dot = band === 'home' ? '🟢' : band === 'edge' ? '🟡' : '🔴';
-  const text = band === 'home' ? `${Math.round(miles)} mi` : band === 'edge' ? `${Math.round(miles)} mi · edge of region` : `${Math.round(miles)} mi · out of town`;
+  const dot = band === 'home' ? '' : band === 'edge' ? '🟡' : '🔴';
+  const text = band === 'home' ? `${Math.round(miles)} mi from home` : band === 'edge' ? `${Math.round(miles)} mi · edge of region` : `${Math.round(miles)} mi · out of town`;
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[13px] font-medium ${style}`}>
-      <span aria-hidden>{dot}</span>
+      {dot && <span aria-hidden>{dot}</span>}
       {text}
     </span>
   );

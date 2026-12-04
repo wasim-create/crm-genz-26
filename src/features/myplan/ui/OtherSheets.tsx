@@ -62,7 +62,7 @@ export const TodoSheet: React.FC<{ onClose: () => void; dealershipId?: string }>
           updatedAt: now
         }
       ],
-      'Action point added — syncing to Google Tasks'
+      'To-do added — syncing to Google Tasks'
     );
     setTitle('');
   };
@@ -73,7 +73,7 @@ export const TodoSheet: React.FC<{ onClose: () => void; dealershipId?: string }>
     <Sheet title="To do" onClose={onClose} summary={<SyncBadge />}>
       {!readOnly && (
         <Card className="mb-5 space-y-3 p-4">
-          <div className="text-[17px] font-bold text-slate-900">Add an action point</div>
+          <div className="text-[17px] font-bold text-slate-900">What needs doing?</div>
           <input
             ref={titleRef}
             aria-label="What needs doing?"
@@ -221,7 +221,7 @@ const GoogleTasksDemo: React.FC = () => {
 export const BasketSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { basket, openSheet, readOnly, setView } = useMyPlan();
   return (
-    <Sheet title="Plan-later basket" onClose={onClose} closeOnOutside summary={`${basket.length} waiting`}>
+    <Sheet title="Basket" onClose={onClose} closeOnOutside summary={`${basket.length} waiting to plan`}>
       <p className="mb-4 text-[16px] text-slate-600">Dealerships you want to contact soon. Put each one on a day, or plan them all at once in “Plan my week”.</p>
       <Button
         variant="soft"
@@ -339,7 +339,7 @@ export const SettingsSheet: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         <Card className="space-y-3 p-4">
           <div className="text-[17px] font-bold text-slate-900">Display & help</div>
           <Checkbox checked={settings.biggerText} onChange={v => set({ biggerText: v })} label="Bigger text" />
-          <Checkbox checked={settings.aiSuggestions} onChange={v => set({ aiSuggestions: v })} label="Show “Suggested for you”" hint="Turn off to plan completely by hand" />
+          <Checkbox checked={settings.aiSuggestions} onChange={v => set({ aiSuggestions: v })} label="Suggest dealerships to plan" hint="Turn off to plan completely by hand" />
           <Button variant="secondary" onClick={() => openSheet({ kind: 'walkthrough' })}>
             Replay the quick tour
           </Button>
