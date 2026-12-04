@@ -243,7 +243,7 @@ export const BlockSheet: React.FC<{ date?: string; slotId?: string; past?: boole
   };
   const markSkipped = () => {
     if (!existing) return;
-    updateSlot(existing.id, { status: 'skipped', skippedReason: "Didn't happen" }, { message: 'Marked as not happened' });
+    updateSlot(existing.id, { status: 'skipped', skippedReason: "Didn't happen", autoDone: false, joinedAt: undefined }, { message: 'Marked as not happened' });
     props.onClose();
   };
   const remove = (all: boolean) => {
@@ -272,6 +272,19 @@ export const BlockSheet: React.FC<{ date?: string; slotId?: string; past?: boole
       }
     >
       <div className="space-y-5">
+        {existing && (existing.autoDone || existing.joinedAt) && existing.status === 'done' && !readOnly && (
+          // Counted as done automatically (time passed, or joined from My Plan): one tap to say otherwise.
+          <Card className="flex flex-wrap items-center gap-2 border-emerald-200 bg-emerald-50 p-3">
+            <span className="flex-1 text-[15px] text-emerald-950">
+              {existing.joinedAt
+                ? `You joined at ${new Date(existing.joinedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: ctx.repZone })}, so it's counted as done.`
+                : 'Counted as done because its time has passed.'}
+            </span>
+            <Button variant="ghost" icon={<XCircle className="h-5 w-5" />} onClick={markSkipped}>
+              It didn't happen
+            </Button>
+          </Card>
+        )}
         {isPastOrNow && !readOnly && (
           <Card className="flex flex-wrap items-center gap-2 border-blue-200 p-3">
             <span className="flex-1 text-[15px] text-slate-800">Did it happen?</span>

@@ -193,7 +193,7 @@ export const ContactsEditor: React.FC<{
               key={c.id}
               checked={selected.has(c.id)}
               onChange={() => toggleContact(c)}
-              label={`${c.firstName} ${c.lastName}${c.isDecisionMaker || isKeyDecisionMaker(c.jobTitle) ? ' ★' : ''}`}
+              label={`${c.firstName} ${c.lastName}${c.isDecisionMaker || isKeyDecisionMaker(c.jobTitle) ? ' · ★ Decision maker' : ''}`}
               hint={[c.jobTitle, c.phone].filter(Boolean).join(' · ')}
             />
           ))}

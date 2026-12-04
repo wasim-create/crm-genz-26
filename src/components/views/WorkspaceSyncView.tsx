@@ -150,7 +150,7 @@ export const WorkspaceSyncView: React.FC<WorkspaceSyncViewProps> = ({
                   {item.actionItems && item.actionItems.length > 0 && (
                     <div className="bg-amber-50 border border-amber-200 p-2.5 rounded-xl space-y-1">
                       <div className="font-bold text-amber-900 text-[13px] flex items-center gap-1">
-                        <Sparkles className="w-3 h-3 text-amber-600" /> Action points found:
+                        <Sparkles className="w-3 h-3 text-amber-600" /> To-dos found:
                       </div>
                       {item.actionItems.map((act, i) => (
                         <div key={i} className="text-[13px] text-amber-800 flex items-center gap-1.5">

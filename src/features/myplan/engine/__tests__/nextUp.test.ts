@@ -50,3 +50,27 @@ test('Unsent emails past their time go to Still to log; Next up only offers ones
   assert.equal(nextMessage(msgs, id => send[id], 18 * 60 + 30), undefined);
   assert.equal(nextMessage(msgs, id => send[id], 11 * 60)?.id, 'e2');
 });
+
+import { meetingsDoneByTime, startingSoon } from '../nextUp';
+
+test('internal meetings count as done once over; dealer meetings and dealer Meets still ask', () => {
+  type M = { id: string; status: 'planned' | 'done'; target: { kind: 'block' | 'dealership' }; relatedDealershipId?: string; how: 'meet' | 'in_person' };
+  const all: M[] = [
+    { id: 'team', status: 'planned', target: { kind: 'block' }, how: 'meet' },
+    { id: 'dentist', status: 'planned', target: { kind: 'block' }, how: 'in_person' },
+    { id: 'kickoff', status: 'planned', target: { kind: 'block' }, relatedDealershipId: 'd1', how: 'in_person' },
+    { id: 'dealerMeet', status: 'planned', target: { kind: 'dealership' }, how: 'meet' },
+    { id: 'later', status: 'planned', target: { kind: 'block' }, how: 'meet' }
+  ];
+  const ends: Record<string, number> = { team: 540, dentist: 600, kickoff: 600, dealerMeet: 600, later: 900 };
+  assert.deepEqual(meetingsDoneByTime(all as any, id => ends[id], 11 * 60).map(m => m.id), ['team', 'dentist']);
+});
+
+test('the Join reminder shows from 5 minutes before until 10 minutes after the start', () => {
+  const m = [{ id: 'team', status: 'planned' as const, how: 'meet' as const }];
+  const at = (now: number) => startingSoon(m as any, () => 600, now)?.id;
+  assert.equal(at(594), undefined);
+  assert.equal(at(595), 'team');
+  assert.equal(at(610), 'team');
+  assert.equal(at(611), undefined);
+});

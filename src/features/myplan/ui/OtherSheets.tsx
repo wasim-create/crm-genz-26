@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BellRing, CalendarRange, CheckCircle2, Inbox, ListTodo, Plus, RefreshCw, Trash2, WifiOff } from 'lucide-react';
 import { ActionPoint } from '../types';
+import { DEMO_CLOCK_ENABLED } from '../../../utils/simClock';
 import { addDays, DAY_NAMES, format12h, formatDayShort, startOfWeek, toISODate } from '../engine/time';
 import {
   addActionPoints,
@@ -62,18 +63,19 @@ export const TodoSheet: React.FC<{ onClose: () => void; dealershipId?: string }>
           updatedAt: now
         }
       ],
-      'Action point added — syncing to Google Tasks'
+      'To-do added — syncing to Google Tasks'
     );
     setTitle('');
   };
 
   const mineDealers = dealerships.filter(d => d.assignedRepId === viewUser.id);
+  const typed = title.trim().length > 0;
 
   return (
     <Sheet title="To do" onClose={onClose} summary={<SyncBadge />}>
       {!readOnly && (
         <Card className="mb-5 space-y-3 p-4">
-          <div className="text-[17px] font-bold text-slate-900">Add an action point</div>
+          <div className="text-[17px] font-bold text-slate-900">What needs doing?</div>
           <input
             ref={titleRef}
             aria-label="What needs doing?"
@@ -90,25 +92,30 @@ export const TodoSheet: React.FC<{ onClose: () => void; dealershipId?: string }>
               <span className="text-[14px] font-medium text-slate-600">Due</span>
               <input type="date" className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-[16px]" value={due} onChange={e => setDue(e.target.value)} />
             </label>
-            <label className="block">
-              <span className="text-[14px] font-medium text-slate-600">Dealership (optional)</span>
-              <select className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-[16px]" value={dealer} onChange={e => setDealer(e.target.value)}>
-                <option value="">None</option>
-                {mineDealers.map(d => (
-                  <option key={d.id} value={d.id}>
-                    {d.dealershipName}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {/* The extras wait until there's something to attach them to. */}
+            {(typed || dealershipId) && (
+              <label className="block">
+                <span className="text-[14px] font-medium text-slate-600">About a dealership? (optional)</span>
+                <select className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-[16px]" value={dealer} onChange={e => setDealer(e.target.value)}>
+                  <option value="">No</option>
+                  {mineDealers.map(d => (
+                    <option key={d.id} value={d.id}>
+                      {d.dealershipName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" onClick={add} icon={<Plus className="h-5 w-5" />}>
               Add
             </Button>
-            <Button variant="ghost" onClick={() => openSheet({ kind: 'block', date: due || today, title: title.trim() || undefined, blockType: 'focus' })}>
-              Block time for it instead
-            </Button>
+            {typed && (
+              <Button variant="ghost" onClick={() => openSheet({ kind: 'block', date: due || today, title: title.trim() || undefined, blockType: 'focus' })}>
+                Block time for it instead
+              </Button>
+            )}
           </div>
         </Card>
       )}
@@ -117,7 +124,7 @@ export const TodoSheet: React.FC<{ onClose: () => void; dealershipId?: string }>
         g.items.length === 0 ? null : (
           <div key={g.label} className="mb-5">
             <div className="mb-2 text-[16px] font-bold text-slate-900">
-              {g.label} <span className="text-slate-400">({g.items.length})</span>
+              {g.label} <span className="text-slate-500">({g.items.length})</span>
             </div>
             <Card className="divide-y divide-slate-100">
               {g.items.map(a => (
@@ -221,7 +228,7 @@ const GoogleTasksDemo: React.FC = () => {
 export const BasketSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { basket, openSheet, readOnly, setView } = useMyPlan();
   return (
-    <Sheet title="Plan-later basket" onClose={onClose} closeOnOutside summary={`${basket.length} waiting`}>
+    <Sheet title="Basket" onClose={onClose} closeOnOutside summary={`${basket.length} waiting to plan`}>
       <p className="mb-4 text-[16px] text-slate-600">Dealerships you want to contact soon. Put each one on a day, or plan them all at once in “Plan my week”.</p>
       <Button
         variant="soft"
@@ -298,9 +305,6 @@ export const SettingsSheet: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 <input type="time" className="min-h-[48px] rounded-xl border border-slate-300 px-3 text-[16px]" value={settings.reminder.time} onChange={e => set({ reminder: { ...settings.reminder, time: e.target.value } })} />
                 <span className="text-slate-500">{format12h(settings.reminder.time)}</span>
               </label>
-              <Button variant="ghost" onClick={() => set({ reminder: { ...settings.reminder, lastShownWeek: undefined, forceShow: true } })}>
-                Show the reminder now (demo)
-              </Button>
             </>
           )}
         </Card>
@@ -339,25 +343,40 @@ export const SettingsSheet: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         <Card className="space-y-3 p-4">
           <div className="text-[17px] font-bold text-slate-900">Display & help</div>
           <Checkbox checked={settings.biggerText} onChange={v => set({ biggerText: v })} label="Bigger text" />
-          <Checkbox checked={settings.aiSuggestions} onChange={v => set({ aiSuggestions: v })} label="Show “Suggested for you”" hint="Turn off to plan completely by hand" />
+          <Checkbox checked={settings.aiSuggestions} onChange={v => set({ aiSuggestions: v })} label="Suggest dealerships to plan" hint="Turn off to plan completely by hand" />
           <Button variant="secondary" onClick={() => openSheet({ kind: 'walkthrough' })}>
             Replay the quick tour
           </Button>
         </Card>
 
         <Card className="space-y-3 p-4">
-          <div className="text-[17px] font-bold text-slate-900">Demo tools</div>
-          <Checkbox
-            checked={state.simulateOffline}
-            onChange={v => setSimulateOffline(v)}
-            label="Pretend I have no signal"
-            hint="Log a visit while this is on, then turn it off to watch it sync"
-          />
-          {state.outbox.length > 0 && <p className="text-[15px] text-slate-700">{state.outbox.length} update(s) waiting to sync.</p>}
+          <div className="text-[17px] font-bold text-slate-900">Google Tasks</div>
+          {state.outbox.length > 0 && (
+            <p className="text-[15px] text-slate-700">
+              {state.outbox.length} {state.outbox.length === 1 ? 'update' : 'updates'} waiting to sync.
+            </p>
+          )}
           <Button variant="secondary" onClick={() => scheduleTasksSync(0)} icon={<RefreshCw className="h-5 w-5" />}>
             Sync Google Tasks now
           </Button>
         </Card>
+
+        {/* Test phase only: goes away with the demo clock at go-live (DEMO_CLOCK_ENABLED = false). */}
+        {DEMO_CLOCK_ENABLED && (
+          <Card className="space-y-3 border-dashed p-4">
+            <div className="text-[17px] font-bold text-slate-900">Testing tools</div>
+            <p className="-mt-2 text-[14px] text-slate-600">Only while we test. Reps won't see these.</p>
+            <Checkbox
+              checked={state.simulateOffline}
+              onChange={v => setSimulateOffline(v)}
+              label="Pretend I have no signal"
+              hint="Log a visit while this is on, then turn it off to watch it sync"
+            />
+            <Button variant="ghost" onClick={() => set({ reminder: { ...settings.reminder, enabled: true, lastShownWeek: undefined, forceShow: true } })}>
+              Show the weekly reminder now
+            </Button>
+          </Card>
+        )}
       </div>
     </Sheet>
   );

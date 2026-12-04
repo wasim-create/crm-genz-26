@@ -101,7 +101,7 @@ export const WeekView: React.FC = () => {
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Inbox className="h-5 w-5 text-slate-600" />
-                  <span className="text-[17px] font-bold text-slate-900">Plan-later basket</span>
+                  <span className="text-[17px] font-bold text-slate-900">Basket</span>
                   <span className="rounded-full bg-slate-100 px-2 text-[14px] font-semibold">{basket.length}</span>
                 </div>
               </div>
@@ -222,40 +222,37 @@ const MiniCard: React.FC<{ slot: PlanSlot; time?: number; disabled?: boolean; ov
     <div
       ref={overlay ? undefined : sortable.setNodeRef}
       style={overlay ? undefined : { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? 0.4 : 1 }}
-      className={`rounded-xl border border-l-4 border-slate-200 bg-white p-2 ${WORK_STYLE[slot.workType].edge} ${overlay ? 'shadow-xl' : ''} ${done ? 'opacity-70' : ''}`}
+      className={`relative rounded-xl border border-l-4 border-slate-200 bg-white p-2 ${WORK_STYLE[slot.workType].edge} ${overlay ? 'shadow-xl' : ''} ${done ? 'opacity-70' : ''}`}
     >
-      <div className="flex items-start gap-1.5">
+      {/* The name gets the card's full width (week columns are narrow); the drag handle sits in the top corner. */}
+      <button
+        type="button"
+        onClick={() => openSheet(done || slot.status === 'skipped' ? { kind: 'outcome', slotId: slot.id } : { kind: 'edit', slotId: slot.id })}
+        className="block min-h-[44px] w-full min-w-0 text-left"
+      >
+        <div className={`flex flex-wrap items-center gap-x-1.5 text-[13px] font-semibold text-slate-500 ${!disabled && !overlay ? 'pr-9' : ''}`}>
+          <Icon className="h-4 w-4" />
+          <TargetIcon kind={slot.target.kind} className="h-3.5 w-3.5 text-slate-400" />
+          {isMessage(slot.how) ? (slot.sendTime ? format12h(slot.sendTime) : 'Message') : time !== undefined ? format12h(time) : slot.status === 'basket' ? 'Not scheduled' : ''}
+          {slot.locked && <Lock className="h-3.5 w-3.5 text-indigo-600" />}
+          {done && <span className="text-emerald-700">· Done</span>}
+        </div>
+        <span className="mt-0.5 block text-[15px] font-bold leading-snug text-slate-900 [overflow-wrap:break-word]">{slot.target.name}</span>
+        {slot.basketNote && <div className="mt-0.5 text-[13px] text-slate-500">“{slot.basketNote}”</div>}
+        {slot.managerPriorityFrom && <div className="mt-0.5 text-[13px] font-semibold text-rose-700">From {slot.managerPriorityFrom}</div>}
+      </button>
+      {!disabled && !overlay && (
         <button
           type="button"
-          onClick={() => openSheet(done || slot.status === 'skipped' ? { kind: 'outcome', slotId: slot.id } : { kind: 'edit', slotId: slot.id })}
-          className="min-h-[44px] min-w-0 flex-1 text-left"
+          aria-label={`Drag ${slot.target.name}`}
+          className="absolute right-0.5 top-0.5 flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"
+          ref={sortable.setActivatorNodeRef}
+          {...sortable.attributes}
+          {...sortable.listeners}
         >
-          <div className="flex flex-wrap items-center gap-x-1.5 text-[13px] font-semibold text-slate-500">
-            <Icon className="h-4 w-4" />
-            {isMessage(slot.how) ? (slot.sendTime ? format12h(slot.sendTime) : 'Message') : time !== undefined ? format12h(time) : slot.status === 'basket' ? 'Not scheduled' : ''}
-            {slot.locked && <Lock className="h-3.5 w-3.5 text-indigo-600" />}
-            {done && <span className="text-emerald-700">· Done</span>}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <TargetIcon kind={slot.target.kind} className="h-4 w-4 shrink-0 text-slate-400" />
-            <span className="line-clamp-2 text-[15px] font-bold leading-snug text-slate-900 [overflow-wrap:anywhere]">{slot.target.name}</span>
-          </div>
-          {slot.basketNote && <div className="mt-0.5 text-[13px] text-slate-500">“{slot.basketNote}”</div>}
-          {slot.managerPriorityFrom && <div className="mt-0.5 text-[13px] font-semibold text-rose-700">From {slot.managerPriorityFrom}</div>}
+          <GripVertical className="h-5 w-5" />
         </button>
-        {!disabled && !overlay && (
-          <button
-            type="button"
-            aria-label={`Drag ${slot.target.name}`}
-            className="flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"
-            ref={sortable.setActivatorNodeRef}
-            {...sortable.attributes}
-            {...sortable.listeners}
-          >
-            <GripVertical className="h-5 w-5" />
-          </button>
-        )}
-      </div>
+      )}
       {action}
     </div>
   );

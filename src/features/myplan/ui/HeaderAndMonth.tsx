@@ -137,7 +137,7 @@ export const Header: React.FC<{ viewers: User[]; onViewUser: (id: string) => voi
           <Button variant="secondary" aria-label={`To do, ${todo} due`} onClick={() => openSheet({ kind: 'todo' })} icon={<ListTodo className="h-5 w-5" />}>
             To do{todo ? <span className="ml-1 rounded-full bg-danger px-2 text-[13px] text-onaccent">{todo}</span> : null}
           </Button>
-          <Button variant="secondary" aria-label={`Plan-later basket, ${basket.length} waiting`} onClick={() => openSheet({ kind: 'basket' })} icon={<Inbox className="h-5 w-5" />}>
+          <Button variant="secondary" aria-label={`Basket, ${basket.length} waiting to plan`} onClick={() => openSheet({ kind: 'basket' })} icon={<Inbox className="h-5 w-5" />}>
             Basket <span className="ml-1 rounded-full bg-slate-100 px-2 text-[13px]">{basket.length}</span>
           </Button>
           <MoreMenu
@@ -248,8 +248,8 @@ export const MonthView: React.FC = () => {
     <div className="pb-16">
       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          ['Planned visits', visits.length],
-          ['Done so far', doneCount],
+          ['Visits planned', visits.length],
+          ['Visits and calls done', doneCount],
           ['Trip days', trips.length],
           ['In your basket', basket.length]
         ].map(([l, v]) => (
@@ -258,6 +258,16 @@ export const MonthView: React.FC = () => {
             <div className="text-[24px] font-extrabold text-slate-900">{v}</div>
           </Card>
         ))}
+      </div>
+      {/* Key first, so the coloured numbers make sense before you reach them. */}
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-slate-600">
+        {order.map(w => (
+          <span key={w} className="inline-flex items-center gap-1.5">
+            <span className={`h-3 w-3 rounded-full ${WORK_STYLE[w].dot}`} />
+            {w === 'prospect' ? 'Prospect' : w === 'signup' ? 'Signing up' : w === 'client' ? 'Client' : 'Dealer group'}
+          </span>
+        ))}
+        <span>· Tap a day to open it</span>
       </div>
       <Card className="p-0.5 sm:p-3">
         <div className="grid grid-cols-7 gap-px text-center sm:gap-1 text-[13px] font-semibold text-slate-500">
@@ -302,15 +312,6 @@ export const MonthView: React.FC = () => {
           })}
         </div>
       </Card>
-      <div className="mt-3 flex flex-wrap gap-4 text-[14px] text-slate-600">
-        {order.map(w => (
-          <span key={w} className="inline-flex items-center gap-1.5">
-            <span className={`h-3 w-3 rounded-full ${WORK_STYLE[w].dot}`} />
-            {w === 'prospect' ? 'Prospect' : w === 'signup' ? 'Sign-up & Onboarding' : w === 'client' ? 'Client' : 'Dealer group'}
-          </span>
-        ))}
-        <span>· Tap a day to open it</span>
-      </div>
     </div>
   );
 };

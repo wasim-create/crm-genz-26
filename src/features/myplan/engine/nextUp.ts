@@ -34,3 +34,20 @@ export function overdueMessages<T extends Pick<PlanSlot, 'id' | 'status'>>(messa
 export function nextMessage<T extends Pick<PlanSlot, 'id' | 'status'>>(messages: T[], sendTimeOf: (id: string) => number | undefined, nowMin: number): T | undefined {
   return messages.find(m => m.status === 'planned' && (sendTimeOf(m.id) ?? 24 * 60) > nowMin);
 }
+
+/**
+ * Team meetings, training and personal time count as done once their time has
+ * passed, so reps don't have to log them. Not meetings tied to a dealership,
+ * and not Google Meets with a dealer: those still ask how it went.
+ */
+export function meetingsDoneByTime<T extends Pick<PlanSlot, 'id' | 'status' | 'target' | 'relatedDealershipId'>>(slots: T[], endOf: (id: string) => number | undefined, nowMin: number): T[] {
+  return slots.filter(s => s.status === 'planned' && s.target.kind === 'block' && !s.relatedDealershipId && (endOf(s.id) ?? 24 * 60) <= nowMin);
+}
+
+/** A meeting or Google Meet starting within the next 5 minutes (or started up to 10 minutes ago): time to join. */
+export function startingSoon<T extends Pick<PlanSlot, 'id' | 'status' | 'how'>>(slots: T[], startOf: (id: string) => number | undefined, nowMin: number): T | undefined {
+  return slots.find(s => {
+    const st = startOf(s.id);
+    return s.status === 'planned' && s.how === 'meet' && st !== undefined && st - nowMin <= 5 && nowMin - st <= 10;
+  });
+}
