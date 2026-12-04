@@ -132,7 +132,9 @@ export const NextStepCard: React.FC<{
   ignoreSlotId?: string;
   defaultLabel?: string;
   fromLabel?: string;
-}> = ({ value, onChange, target, workType, dealership, ignoreSlotId, fromLabel = 'From your note' }) => {
+  /** Show one line ("Next: Visit — Mon, Nov 23 ~10 AM · Change") until the rep taps Change. */
+  compact?: boolean;
+}> = ({ value, onChange, target, workType, dealership, ignoreSlotId, fromLabel = 'From your note', compact = false }) => {
   const ctx = useMyPlan();
   const { today, catalog } = ctx;
   const set = (patch: Partial<NextStepValue>) => onChange({ ...value, ...patch });
@@ -154,6 +156,44 @@ export const NextStepCard: React.FC<{
     [days.join(), candidate, ignoreSlotId, ctx]
   );
   const chosen = dayInfo.find(d => d.date === value.date);
+  const [open, setOpen] = useState(!compact);
+
+  if (!open) {
+    const pick = chosen?.best.find(b => b.index === value.index) ?? chosen?.best[0];
+    const when =
+      value.mode !== 'plan'
+        ? nextStepSummary(value)
+        : `${HOW_LABEL[value.how]} — ${describeNext({ label: value.label, date: value.date, time: value.time })}${!value.time && pick && value.how !== 'email' ? ` ~${format12h(pick.start)}` : ''}`;
+    const tight = value.mode === 'plan' && value.how !== 'email' && chosen && !chosen.fits;
+    return (
+      <Card className="border-blue-200 p-4">
+        <div className="flex items-start gap-3">
+          <CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <div className="text-[15px] font-semibold text-slate-800">What's next with them?</div>
+            <div className="text-[15px] text-slate-900 [overflow-wrap:anywhere]">{when}</div>
+            {tight && <div className="text-[13px] font-semibold text-amber-800">That day is tight. Tap Change to pick another.</div>}
+            {value.from.length > 0 && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-blue-900">
+                <Quote className="h-3.5 w-3.5" /> {fromLabel}:
+                {value.from.map(f => (
+                  <span key={f} className="rounded-full bg-blue-50 px-2 py-0.5 font-semibold">“{f}”</span>
+                ))}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className="-my-1 inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-3 text-[15px] font-semibold text-blue-700 underline"
+            aria-label="Change what's next"
+            onClick={() => setOpen(true)}
+          >
+            Change
+          </button>
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <Card className="space-y-4 border-blue-200 p-4">
@@ -172,6 +212,11 @@ export const NextStepCard: React.FC<{
           <div className="mt-1 flex items-center gap-1.5 text-[13px] text-slate-600">
             <Sparkles className="h-3.5 w-3.5" /> We've suggested a next step. Change anything.
           </div>
+        )}
+        {compact && (
+          <button type="button" className="-ml-2 mt-1 inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 text-[14px] font-semibold text-blue-700 underline" onClick={() => setOpen(false)}>
+            Hide details
+          </button>
         )}
       </div>
 

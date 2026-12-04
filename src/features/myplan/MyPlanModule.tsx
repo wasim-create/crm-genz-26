@@ -1,6 +1,6 @@
 // My Plan — the sales rep's day, week and month. Entry point used by App.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Undo2, X } from 'lucide-react';
 import {
   Activity,
@@ -20,8 +20,9 @@ import { NextStepSheet } from './ui/NextStepCard';
 import { layoutDay } from './engine/schedule';
 import { isMessage } from './engine/tasks';
 import { addDays, todayISO, toHHMM } from './engine/time';
-import { dismissToast, ensureSeeded, getSettings, lunchFor, setActiveUser, undo, useMyPlanState } from './data/store';
-import { wallClock, zoneDiffMinutes, zoneFor, zoneForRegion } from './engine/timezones';
+import { dismissToast, ensureSeeded, getSettings, lunchFor, setActiveUser, patchSlotsQuietly, undo, useMyPlanState } from './data/store';
+import { instantAt, wallClock, zoneDiffMinutes, zoneFor, zoneForRegion } from './engine/timezones';
+import { meetingsDoneByTime } from './engine/nextUp';
 import type { LayoutContext } from './engine/schedule';
 import type { PlanSlot } from './types';
 import type { ProspectFormResult } from '../../components/forms/ProspectForm';
@@ -92,7 +93,24 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
     return () => clearInterval(t);
   }, []);
 
-  useEffect(() => setViewUserId(currentUser.id), [currentUser.id]);
+  useEffect(() => {
+    setViewUserId(currentUser.id);
+    // A new person signs in: start on today.
+    setView('day');
+    setDate(today);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser.id]);
+
+  // Managers dip in and out to check on reps: coming back to My Plan always opens on today.
+  const wasVisible = useRef(pageVisible);
+  useEffect(() => {
+    if (pageVisible && !wasVisible.current && ['manager', 'team_lead', 'owner', 'executive'].includes(currentUser.role)) {
+      setView('day');
+      setDate(today);
+    }
+    wasVisible.current = pageVisible;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageVisible]);
 
   useEffect(() => {
     if (dealerships.length > 0)
@@ -189,6 +207,24 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
     else setSheet({ kind: 'add', preset: { dealershipId: props.request.dealershipId, planLater: props.request.planLater, nonce: props.request.nonce } });
     props.onRequestHandled?.();
   }, [props.request?.nonce]);
+
+  // Team meetings, training and personal time count as done once their time has passed
+  // (today and the past week), so reps don't log them by hand. They can still say it didn't happen.
+  useEffect(() => {
+    if (readOnly) return;
+    const patches: { id: string; patch: Partial<PlanSlot> }[] = [];
+    for (let i = -7; i <= 0; i++) {
+      const d = addDays(today, i);
+      const list = (byDate.get(d) ?? []).filter(x => x.userId === currentUser.id);
+      if (!list.length) continue;
+      const lay = layout(d);
+      for (const m of meetingsDoneByTime(list, id => lay.timings[id]?.end, i < 0 ? 24 * 60 : clock.minutes)) {
+        const end = lay.timings[m.id]?.end;
+        patches.push({ id: m.id, patch: { status: 'done', autoDone: true, completedAt: end !== undefined ? instantAt(d, end, zone).toISOString() : new Date().toISOString() } });
+      }
+    }
+    patchSlotsQuietly(patches);
+  }, [readOnly, today, clock.minutes, state.slots]);
 
   // Keep the (demo) Google Calendar in step with the plan.
   useEffect(() => {

@@ -223,6 +223,13 @@ export function updateSlot(id: string, patch: Partial<PlanSlot>, opts: { message
   if (opts.message) showToast(opts.message, { canUndo: opts.undoable !== false });
 }
 
+/** Apply the same kind of quiet change to several items at once (no undo step, no message). */
+export function patchSlotsQuietly(patches: { id: string; patch: Partial<PlanSlot> }[]) {
+  if (!patches.length) return;
+  const byId = new Map(patches.map(p => [p.id, p.patch]));
+  set({ slots: state.slots.map(s => (byId.has(s.id) ? stamp({ ...s, ...byId.get(s.id)! }) : s)) });
+}
+
 export function removeSlot(id: string) {
   const slot = state.slots.find(s => s.id === id);
   snapshot();

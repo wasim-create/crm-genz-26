@@ -153,3 +153,14 @@ Use these words everywhere in My Plan, the dealership page and My team:
 | Not doing it | Past: **It didn't happen**; still to come: **Skip it** | |
 
 Distances from home read "14 mi from home". A decision maker reads "★ Decision maker". The month key sits above the calendar. Points on cards are quiet grey, not orange.
+
+## Fewer steps, less noise (readiness stage 3)
+
+- **Add, dealership first:** pick the dealership → **Check the details** (How, What you'll do, Who you'll speak with, each filled in and opened with "Change") → When → done. Emailing or texting several dealerships starts from the message instead (link on the pick step).
+- **Phones keep the day first:** to-dos and the basket are one line each ("4 to-dos today", "Basket · 3 waiting to plan"); bigger screens show them in full.
+- **Visit form:** "What's next with them?" is one line ("Phone call — Check the first deals · Wed, Nov 25 ~10:00 AM") with **Change**; the full planner opens in place. Open to-dos for the dealership are listed under "Already on your list"; ones the visit mentions are ticked, with the word that matched (`engine/todoMatch.ts`), and are ticked off on save.
+- **To-do entry:** "What needs doing?" and Due. "About a dealership?" and "Block time for it instead" appear once something is typed.
+- **Meetings (agreed rule):** joining from My Plan marks a meeting done ("You joined at 10:01 AM"). Internal meetings count as done once their time has passed; dealer Google Meets still ask how it went. "It didn't happen" is always one tap away. A banner offers Join 5 minutes before a Google Meet.
+- **Managers** see a rep's Next up ("Next up for Kelley", with "Checked in at …" or "Not started yet") and Still to log, read-only. My Plan opens on today when a manager comes back to it.
+- **Dealership list in Add:** one row of tabs, then search, then a single **Filter** button (quick filters, State, Type, F&I system). The stage shows once, as a chip ("Negotiation · Hot").
+- **Settings:** test-only tools sit in a dashed "Testing tools" card that disappears with the demo clock at go-live.

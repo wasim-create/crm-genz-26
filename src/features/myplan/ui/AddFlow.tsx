@@ -3,7 +3,7 @@
 // Back button that never loses choices.
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Building2, CheckCircle2, Compass, Inbox, Info, ListChecks, MapPin, Plus, Radar as RadarIcon, Search, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, Compass, Inbox, Info, ListChecks, MapPin, Plus, Radar as RadarIcon, Search, SlidersHorizontal, Sparkles, Users, X } from 'lucide-react';
 import { ProspectForm } from '../../../components/forms/ProspectForm';
 import { ZONE_SHORT } from '../engine/timezones';
 import { Dealership, DealerGroup } from '../../../types/crm';
@@ -19,7 +19,7 @@ import { AddPreset, useMyPlan } from './context';
 import { ContactsEditor, DayChooser, HowPicker, TasksEditor } from './parts';
 import { draftSlotForDealership, draftSlotForGroup, newId, productName } from './slotHelpers';
 
-type Step = 'start' | 'how' | 'pick' | 'tasks' | 'who' | 'message' | 'when' | 'done';
+type Step = 'start' | 'how' | 'pick' | 'tasks' | 'who' | 'details' | 'message' | 'when' | 'done';
 type Tab = 'prospect' | 'signup' | 'client' | 'group';
 type BatchPurpose = 'followup' | 'pitch' | 'promo' | 'checkin';
 
@@ -70,7 +70,8 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
   };
 
   const [entry, setEntry] = useState<'dealership' | 'activity' | undefined>(
-    presetDealership || presetGroup || basketSlot ? 'dealership' : preset?.how ? 'activity' : undefined
+    // Dealership first is the usual way in; the message-first path is a link on the dealership list.
+    preset?.how && !presetDealership && !presetGroup && !basketSlot ? 'activity' : 'dealership'
   );
   const [how, setHow] = useState<HowType | undefined>(preset?.how ?? basketSlot?.how);
   const [draft, setDraft] = useState<PlanSlot | null>(initialDraft);
@@ -101,23 +102,29 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
 
   // The steps for the current path (recomputed as choices are made).
   const steps: Step[] = useMemo(() => {
-    const s: Step[] = [];
     if (basketSlot) return ['when', 'done'];
-    if (!entry) return ['start'];
-    s.push('start');
-    if (entry === 'activity') s.push('how');
-    if (!presetDealership && !presetGroup) s.push('pick');
-    s.push('tasks');
-    if (entry === 'dealership') s.push('how');
-    if (planLater) return [...s.filter(x => x !== 'start' || (!presetDealership && !presetGroup)), 'done'];
-    if (messageHow) s.push('message');
-    else {
-      const t = draft?.target;
-      const contactCount = t && t.kind === 'dealership' ? contactsFor(t.id, contacts).length : 2;
-      if (!t || t.kind === 'group' || contactCount !== 1) s.push('who');
+    const s: Step[] = [];
+    if (entry === 'activity') {
+      // Message (or call) first: handy for emailing or texting several dealerships at once.
+      s.push('how');
+      if (!presetDealership && !presetGroup) s.push('pick');
+      s.push('tasks');
+      if (planLater) return [...s, 'done'];
+      if (messageHow) s.push('message');
+      else {
+        const t = draft?.target;
+        const contactCount = t && t.kind === 'dealership' ? contactsFor(t.id, contacts).length : 2;
+        if (!t || t.kind === 'group' || contactCount !== 1) s.push('who');
+      }
+      s.push('when', 'done');
+      return s;
     }
+    // Dealership first: pick it, check the choices we've filled in on one screen, pick a time.
+    if (!presetDealership && !presetGroup) s.push('pick');
+    s.push('details');
+    if (planLater) return [...s, 'done'];
+    if (messageHow) s.push('message');
     s.push('when', 'done');
-    if (presetDealership || presetGroup) return s.filter(x => x !== 'start');
     return s;
   }, [entry, how, draft?.target?.id, planLater, messageHow, basketSlot, presetDealership, presetGroup, contacts]);
 
@@ -341,6 +348,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
 
   const nextDisabled =
     (step === 'tasks' && !isBatch && (!draft || draft.tasks.length === 0)) ||
+    (step === 'details' && (!draft || draft.tasks.length === 0)) ||
     (step === 'tasks' && isBatch && purpose === 'pitch' && batchProducts.length === 0) ||
     (step === 'how' && !how) ||
     (step === 'pick' && isBatch && multi.length === 0);
@@ -369,7 +377,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
           Add to my plan
         </Button>
       </div>
-    ) : step === 'how' && planLater ? (
+    ) : (step === 'how' || step === 'details') && planLater ? (
       <Button variant="primary" size="lg" block onClick={confirm} disabled={!how} icon={<Inbox className="h-5 w-5" />}>
         Add to my basket
       </Button>
@@ -385,6 +393,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
     pick: isBatch ? 'Who should get it?' : 'Choose a dealership',
     tasks: isBatch ? 'What is it about?' : 'What will you do?',
     who: 'Who will you speak with?',
+    details: planLater ? 'Plan later' : 'Check the details',
     message: 'Your message',
     when: messageHow ? 'When should it go out?' : basketSlot ? `When will you do ${basketSlot.target.name}?` : 'When?',
     done: 'Added'
@@ -429,6 +438,18 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
         </div>
       )}
 
+      {step === 'pick' && entry === 'dealership' && (
+        <button
+          type="button"
+          onClick={() => {
+            setEntry('activity');
+            setStepIndex(0);
+          }}
+          className="mb-3 inline-flex min-h-[44px] items-center gap-2 text-[15px] font-semibold text-blue-700 underline"
+        >
+          <ListChecks className="h-4 w-4" /> Emailing or texting several dealerships? Start with the message
+        </button>
+      )}
       {step === 'pick' && (
         <Picker
           multi={isBatch}
@@ -506,6 +527,17 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
       )}
 
       {step === 'who' && draft && <ContactsEditor slot={draft} onChange={setDraftPatch} />}
+
+      {step === 'details' && draft && (
+        <DetailsStep
+          draft={draft}
+          dealership={draft.target.kind === 'dealership' ? dealershipById.get(draft.target.id) : undefined}
+          how={how ?? draft.how}
+          onHow={chooseHow}
+          onPatch={setDraftPatch}
+          planLater={planLater}
+        />
+      )}
 
       {step === 'message' && (
         <div className="space-y-3">
@@ -639,6 +671,14 @@ const Picker: React.FC<{
     { id: 'basket', label: 'In basket' }
   ];
 
+  const activeFilters = [quick, stateFilter, typeFilter, fiFilter].filter(Boolean).length;
+  const clearFilters = () => {
+    setQuick(null);
+    setStateFilter('');
+    setTypeFilter('');
+    setFiFilter('');
+  };
+
   const prospectForm = adding ? (
     <ProspectForm
       currentUser={viewUser}
@@ -716,33 +756,59 @@ const Picker: React.FC<{
               aria-label="Search dealerships"
             />
           </label>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {quickFilters.map(f => (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={quick === f.id}
-                onClick={() => setQuick(quick === f.id ? null : f.id)}
-                className={`min-h-[44px] min-w-[44px] rounded-full border px-3 text-[14px] font-semibold ${
-                  quick === f.id ? 'border-blue-600 bg-brand text-onaccent' : 'border-slate-300 bg-white text-slate-700'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+          {/* Filters wait behind one button, so the first dealership is near the top. */}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
               type="button"
+              aria-expanded={moreOpen}
               onClick={() => setMoreOpen(o => !o)}
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-slate-300 bg-white px-3 text-[14px] font-semibold text-slate-700"
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold ${
+                activeFilters > 0 ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-300 bg-white text-slate-700'
+              }`}
             >
-              <SlidersHorizontal className="h-4 w-4" /> More filters
+              <SlidersHorizontal className="h-4 w-4" /> Filter{activeFilters > 0 ? ` (${activeFilters})` : ''}
             </button>
+            {!moreOpen && quick && (
+              <button
+                type="button"
+                onClick={() => setQuick(null)}
+                aria-label={`Remove filter: ${quickFilters.find(f => f.id === quick)?.label}`}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-blue-600 bg-brand px-3 text-[14px] font-semibold text-onaccent"
+              >
+                {quickFilters.find(f => f.id === quick)?.label} <X className="h-4 w-4" />
+              </button>
+            )}
+            {activeFilters > 0 && (
+              <button type="button" onClick={clearFilters} className="inline-flex min-h-[44px] items-center px-2 text-[14px] font-semibold text-blue-700 underline">
+                Clear
+              </button>
+            )}
           </div>
           {moreOpen && (
-            <Card className="mt-2 grid gap-2 p-3 sm:grid-cols-3">
-              <Select label="State" value={stateFilter} onChange={setStateFilter} options={stateOptions} />
-              <Select label="Type" value={typeFilter} onChange={setTypeFilter} options={['Standalone', 'Dealer Group']} />
-              <Select label="F&I system" value={fiFilter} onChange={setFiFilter} options={fiOptions} />
+            <Card className="mt-2 space-y-3 p-3">
+              <div className="flex flex-wrap gap-2">
+                {quickFilters.map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={quick === f.id}
+                    onClick={() => setQuick(quick === f.id ? null : f.id)}
+                    className={`min-h-[44px] min-w-[44px] rounded-full border px-3 text-[14px] font-semibold ${
+                      quick === f.id ? 'border-blue-600 bg-brand text-onaccent' : 'border-slate-300 bg-white text-slate-700'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Select label="State" value={stateFilter} onChange={setStateFilter} options={stateOptions} />
+                <Select label="Type" value={typeFilter} onChange={setTypeFilter} options={['Standalone', 'Dealer Group']} />
+                <Select label="F&I system" value={fiFilter} onChange={setFiFilter} options={fiOptions} />
+              </div>
+              <Button variant="secondary" onClick={() => setMoreOpen(false)}>
+                Show {rows.length} {rows.length === 1 ? 'dealership' : 'dealerships'}
+              </Button>
             </Card>
           )}
 
@@ -752,17 +818,20 @@ const Picker: React.FC<{
               const sug = suggestions.get(d.id);
               const isSelected = selected.includes(d.id);
               const plannedOn = planned.get(d.id);
+              const hot = d.heatLevel === 'Hot' && workTypeForStage(d.stage) === 'prospect';
               const body = (
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[17px] font-bold text-slate-900">{d.dealershipName}</span>
-                    {d.heatLevel === 'Hot' && workTypeForStage(d.stage) === 'prospect' && (
-                      <span className="rounded-full bg-rose-100 px-2 text-[13px] font-bold text-rose-700">HOT</span>
-                    )}
+                    {/* The stage, once; "Hot" only when the stage doesn't already say so. */}
+                    <span className={`rounded-full px-2 text-[13px] font-bold ${hot ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>
+                      {d.stage}
+                      {hot && !/hot/i.test(d.stage) ? ' · Hot' : ''}
+                    </span>
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[15px] text-slate-600">
                     <span>
-                      {d.city}, {d.state} · {d.stage}
+                      {d.city}, {d.state}
                     </span>
                     <BandChip band={band} miles={miles} />
                   </div>
@@ -851,6 +920,74 @@ const Select: React.FC<{ label: string; value: string; onChange: (v: string) => 
 );
 
 // ---------- Step: when ----------
+
+/**
+ * Everything about the visit on one screen, already filled in for the
+ * dealership's stage (how, what you'll do, who). Each line opens in place
+ * to change it, so a veteran taps Next and a new rep can still check each part.
+ */
+const DetailsStep: React.FC<{
+  draft: PlanSlot;
+  dealership?: Dealership;
+  how: HowType;
+  onHow: (h: HowType) => void;
+  onPatch: (p: Partial<PlanSlot>) => void;
+  planLater: boolean;
+}> = ({ draft, dealership, how, onHow, onPatch, planLater }) => {
+  const [open, setOpen] = useState<'how' | 'what' | 'who' | null>(null);
+  const HowIcon = HOW_ICON[how];
+  const what = draft.tasks.map(t => TASK_BY_ID[t.taskId]?.label ?? t.taskId).join(', ') || 'Nothing picked yet';
+  const who = draft.contactNames.length ? draft.contactNames.join(', ') : draft.target.kind === 'group' ? 'Pick the people' : 'No one picked yet';
+  const showWho = !isMessage(how) && !planLater;
+  const Row: React.FC<{ id: 'how' | 'what' | 'who'; label: string; value: React.ReactNode; children: React.ReactNode }> = ({ id, label, value, children }) => (
+    <Card className={`p-0 ${open === id ? 'border-blue-300' : ''}`}>
+      <button
+        type="button"
+        aria-expanded={open === id}
+        onClick={() => setOpen(o => (o === id ? null : id))}
+        className="flex min-h-[64px] w-full cursor-pointer items-center gap-3 px-4 py-3 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-medium text-slate-500">{label}</span>
+          <span className="block text-[16px] font-semibold text-slate-900 [overflow-wrap:anywhere]">{value}</span>
+        </span>
+        <span className="shrink-0 text-[15px] font-semibold text-blue-700">{open === id ? 'Done' : 'Change'}</span>
+      </button>
+      {open === id && <div className="border-t border-slate-100 p-4">{children}</div>}
+    </Card>
+  );
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <WorkChip workType={draft.workType} />
+        <span className="text-[15px] text-slate-600">We've filled these in for you. Change anything, or tap Next.</span>
+      </div>
+      <Row id="how" label="How" value={<span className="inline-flex items-center gap-2"><HowIcon className="h-5 w-5 text-blue-600" />{HOW_LABEL[how]}</span>}>
+        <HowPicker value={how} onChange={h => { onHow(h); setOpen(null); }} />
+      </Row>
+      <Row id="what" label="What you'll do" value={what}>
+        <TasksEditor workType={draft.workType} dealership={dealership} tasks={draft.tasks} onChange={tasks => onPatch({ tasks })} />
+      </Row>
+      {showWho && (
+        <Row id="who" label="Who you'll speak with" value={who}>
+          <ContactsEditor slot={{ ...draft, how }} onChange={onPatch} label="Who will you speak with?" />
+        </Row>
+      )}
+      {planLater && (
+        <label className="block">
+          <span className="text-[15px] font-semibold text-slate-700">Note for later (optional)</span>
+          <input
+            className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-[16px]"
+            placeholder="e.g. GM back from vacation next week"
+            value={draft.basketNote ?? ''}
+            onChange={e => onPatch({ basketNote: e.target.value })}
+          />
+        </label>
+      )}
+      {draft.tasks.length === 0 && <p className="text-[15px] font-semibold text-amber-900">Pick at least one thing to do, under “What you'll do”.</p>}
+    </div>
+  );
+};
 
 const WhenStep: React.FC<{
   draft: PlanSlot | null;

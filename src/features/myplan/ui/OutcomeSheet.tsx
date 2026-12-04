@@ -17,6 +17,7 @@ import { streetLine } from '../engine/logSearch';
 import { RelChip } from './LogPickerSheet';
 import { addActionPoints, dismissToast, isOffline, submitWriteback, updateActionPoint, updateSlot, upsertSlots, useMyPlanState } from '../data/store';
 import { buildWriteback, describeTask, suggestActionPoints, suggestStageChange } from '../services/writeback';
+import { todosDoneByVisit } from '../engine/todoMatch';
 import { Button, Card, Checkbox, Segmented, Sheet } from './primitives';
 import { useMyPlan } from './context';
 import { ContactsEditor, TasksEditor } from './parts';
@@ -133,6 +134,20 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
   // Results the rep has actually picked: nothing counts as "Done" until they say so.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(slot?.status === 'done' ? (slot.tasks ?? []).map(t => t.taskId) : []));
   const [askResult, setAskResult] = useState(false);
+  // Open to-dos for this dealership: tick the ones this visit took care of.
+  const openTodos = useMemo(
+    () => (dealership && !wasDone ? state.actionPoints.filter(a => !a.done && a.dealershipId === dealership.id && a.userId === slot?.userId) : []),
+    [state.actionPoints, dealership, wasDone, slot?.userId]
+  );
+  const todoMatches = useMemo(() => {
+    const did = [
+      ...tasks.filter(t => picked.has(t.taskId)).flatMap(t => [TASK_BY_ID[t.taskId]?.label ?? '', ...(t.productIds ?? []).map(id => catalog.find(p => p.id === id)?.name ?? '')]),
+      note
+    ];
+    return todosDoneByVisit(openTodos, did, slot?.target.name ?? '');
+  }, [openTodos, tasks, picked, note, catalog, slot?.target.name]);
+  const [todoTick, setTodoTick] = useState<Record<string, boolean>>({});
+  const todoTicked = (id: string) => todoTick[id] ?? todoMatches.some(m => m.id === id);
 
   // Every hook is above this line: the item can disappear while the form is open
   // (synced away, removed by a manager, or the person switched), and then the form just closes.
@@ -285,6 +300,8 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
       upsertSlots(dayNow);
     } else updateSlot(slot.id, doneSlot, { message: undefined, undoable: false });
     addActionPoints(wb.actionPoints);
+    // To-dos this visit took care of are ticked off with it (and in Google Tasks).
+    for (const a of openTodos) if (todoTicked(a.id)) updateActionPoint(a.id, { done: true, doneAt: nowISO, slotId: a.slotId ?? slot.id });
     if (nv && nv.mode !== 'skip') {
       const nextSlot = buildNextSlot(nv, { userId: slot.userId, target: slot.target, workType: slot.workType, contactIds: spoke.contactIds, contactNames: spoke.contactNames, contacts: dealership ? ctx.contacts.filter(c => c.dealershipId === dealership.id) : [] }, dealership);
       const placeCtx = { daySlots: (d: string) => (dayNow && d === doneSlot.date ? dayNow : ctx.daySlots(d)), layoutCtx: ctx.layoutCtx };
@@ -540,12 +557,31 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
             workType={slot.workType}
             dealership={dealership}
             ignoreSlotId={slot.id}
+            compact
           />
         )}
 
         {!wasDone && slot.target.kind !== 'block' && (
           <Card className="space-y-2 p-4">
             <div className="text-[17px] font-bold text-slate-900">To-dos from this visit</div>
+            {openTodos.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[15px] font-semibold text-slate-800">Already on your list. Tick any you did on this visit.</div>
+                {openTodos.map(a => {
+                  const m = todoMatches.find(x => x.id === a.id);
+                  return (
+                    <Checkbox
+                      key={a.id}
+                      checked={todoTicked(a.id)}
+                      onChange={v => setTodoTick(x => ({ ...x, [a.id]: v }))}
+                      label={a.title}
+                      hint={m ? `Ticked because this visit mentions “${m.because}”. Untick if it still needs doing.` : a.dueDate ? `Due ${formatDayLabel(a.dueDate)}` : undefined}
+                    />
+                  );
+                })}
+                <div className="pt-1 text-[15px] font-semibold text-slate-800">New to-dos</div>
+              </div>
+            )}
             {noteTips.map(t => (
               <Checkbox
                 key={t.title}

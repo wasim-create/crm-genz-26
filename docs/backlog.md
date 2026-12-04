@@ -6,4 +6,4 @@
 - **Read the Keyfetch sheets straight from Google.** For now they're uploaded as CSV in Keyfetch stock → Sheets. Needs the shared database and sign-in.
 - **Office stock 'data' tab.** The app works out office stock from deliveries and dispatches; once live, compare it with the group sheet's 'data' tab.
 - **Google Meet attendance.** Once reps sign in with Google, read each meeting's attendance record (Google Meet API: who joined, and when they joined and left). Use it to mark internal meetings done or not with real times, and to spot dealers who didn't join a Google Meet. Covers reps who join from a phone or email notification rather than My Plan. Needs the shared database and sign-in, each rep's permission, and a decision on what managers see (only the result, or the join and leave times).
-- **Before go-live: hide demo tools in My Plan settings** ("Demo tools", "Pretend I have no signal", "Show the reminder now (demo)").
+- **Before go-live: set `DEMO_CLOCK_ENABLED = false`** (src/utils/simClock.ts). That hides the demo clock and the "Testing tools" card in My Plan settings ("Pretend I have no signal", "Show the weekly reminder now").
