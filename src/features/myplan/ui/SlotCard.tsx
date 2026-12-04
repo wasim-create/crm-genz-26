@@ -77,7 +77,7 @@ export const SlotCard: React.FC<SlotCardProps> = ({
             )}
             {slot.locked && (
               <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[13px] font-semibold text-indigo-800">
-                <Lock className="h-3.5 w-3.5" /> Locked
+                <Lock className="h-3.5 w-3.5" /> {slot.target.kind === 'block' ? 'Set time' : 'Booked'}
               </span>
             )}
             {done && (
@@ -94,7 +94,7 @@ export const SlotCard: React.FC<SlotCardProps> = ({
               <span className="rounded-full bg-brand px-2 py-0.5 text-[13px] font-semibold text-onaccent">You're here</span>
             )}
             {/* Points sit on the time line, so the card is a line shorter. */}
-            {points ? <span className="ml-auto text-[14px] font-semibold text-amber-700">{done ? `+${points} pts earned` : `+${points} pts`}</span> : null}
+            {points ? <span className="ml-auto text-[13px] font-medium text-slate-500">{done ? `+${points} pts earned` : `+${points} pts`}</span> : null}
           </div>
 
           <div className="mt-1 flex items-center gap-2">
@@ -233,7 +233,7 @@ export const SlotCard: React.FC<SlotCardProps> = ({
               onClick={() => openSheet({ kind: 'time', slotId: slot.id })}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-[15px] font-semibold text-slate-700 hover:bg-slate-100"
             >
-              <Clock3 className="h-4 w-4" /> Earlier / later
+              <Clock3 className="h-4 w-4" /> Move
             </button>
           )}
         </div>

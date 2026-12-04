@@ -25,7 +25,7 @@ type BatchPurpose = 'followup' | 'pitch' | 'promo' | 'checkin';
 
 const TAB_LABEL: Record<Tab, string> = {
   prospect: 'Prospects',
-  signup: 'Sign-up & Onboarding',
+  signup: 'Signing up',
   client: 'Clients',
   group: 'Groups'
 };
@@ -173,7 +173,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
         const d = dealershipById.get(slot.target.id);
         if (d && d.stage === 'Pool') onClaimDealership(d);
       }
-      addSlots([slot], preset?.priorityFrom ? `Sent to ${viewUser.firstName}'s basket as a priority` : `Added ${slot.target.name} to your plan-later basket`);
+      addSlots([slot], preset?.priorityFrom ? `Sent to ${viewUser.firstName}'s basket as a priority` : `Added ${slot.target.name} to your basket`);
       setAdded([slot]);
       go(1);
       return;
@@ -371,7 +371,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
       </div>
     ) : step === 'how' && planLater ? (
       <Button variant="primary" size="lg" block onClick={confirm} disabled={!how} icon={<Inbox className="h-5 w-5" />}>
-        Put in my plan-later basket
+        Add to my basket
       </Button>
     ) : (
       <Button variant="primary" size="lg" block onClick={() => go(1)} disabled={nextDisabled}>
@@ -401,7 +401,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
     >
       {step === 'start' && (
         <div className="space-y-3">
-          <p className="text-[17px] text-slate-700">Two ways in. Pick whichever you know first.</p>
+          <p className="text-[17px] font-semibold text-slate-800">Start with…</p>
           <ChoiceCard
             onClick={() => {
               setEntry('dealership');
@@ -545,7 +545,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
           onPlanLater={
             draft && !messageHow
               ? () => {
-                  addSlots([{ ...draft, date: undefined, status: 'basket' }], `Added ${draft.target.name} to your plan-later basket`);
+                  addSlots([{ ...draft, date: undefined, status: 'basket' }], `Added ${draft.target.name} to your basket`);
                   setAdded([{ ...draft, date: undefined, status: 'basket' }]);
                   setStepIndex(steps.indexOf('done'));
                 }
@@ -723,7 +723,7 @@ const Picker: React.FC<{
                 type="button"
                 aria-pressed={quick === f.id}
                 onClick={() => setQuick(quick === f.id ? null : f.id)}
-                className={`min-h-[40px] rounded-full border px-3 text-[14px] font-semibold ${
+                className={`min-h-[44px] min-w-[44px] rounded-full border px-3 text-[14px] font-semibold ${
                   quick === f.id ? 'border-blue-600 bg-brand text-onaccent' : 'border-slate-300 bg-white text-slate-700'
                 }`}
               >
@@ -733,7 +733,7 @@ const Picker: React.FC<{
             <button
               type="button"
               onClick={() => setMoreOpen(o => !o)}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-slate-300 bg-white px-3 text-[14px] font-semibold text-slate-700"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-slate-300 bg-white px-3 text-[14px] font-semibold text-slate-700"
             >
               <SlidersHorizontal className="h-4 w-4" /> More filters
             </button>
@@ -773,7 +773,7 @@ const Picker: React.FC<{
                   )}
                   {(plannedOn || inBasket.has(d.id)) && (
                     <div className="mt-1 text-[14px] text-slate-500">
-                      {plannedOn ? `Already planned · ${formatDayShort(plannedOn)}` : 'In your plan-later basket'}
+                      {plannedOn ? `Already planned · ${formatDayShort(plannedOn)}` : 'In your basket'}
                     </div>
                   )}
                 </div>
@@ -1029,7 +1029,7 @@ const WhenStep: React.FC<{
 
       {onPlanLater && (
         <Button variant="ghost" icon={<Inbox className="h-5 w-5" />} onClick={onPlanLater}>
-          Not sure yet — put it in my plan-later basket
+          Not sure yet — plan later
         </Button>
       )}
     </div>
@@ -1059,7 +1059,7 @@ const DoneStep: React.FC<{ added: PlanSlot[]; date: string; onClose: () => void 
         <div>
           <div className="text-[18px] font-bold text-emerald-900">
             {inBasket
-              ? `${first.target.name} is in your plan-later basket`
+              ? `${first.target.name} is in your basket`
               : added.length > 1
                 ? `${added.length} slots added for ${formatDayShort(date)}`
                 : `${first.target.name} added for ${formatDayShort(date)}`}

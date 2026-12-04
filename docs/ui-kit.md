@@ -134,3 +134,22 @@ Don't build a second visit form.
 - Search (`engine/logSearch.ts`) matches name, city, street, ZIP, contact name and group name. Matches that aren't on the rep's list come back under "Not on your list" with the reason and what tapping does: lost ("Log it anyway"), prospect pool ("Claim it and log"), a teammate's ("Log it for Kevin", noted on the visit).
 - "Not in the list? Add a new dealership" opens the prospect form and carries straight on to logging.
 - The form says "Logging for <name> · <relationship> · <street>" with "Not this one?" back to the picker.
+
+## One name for each thing (readiness stage 2)
+
+Use these words everywhere in My Plan, the dealership page and My team:
+
+| Thing | Say | Don't say |
+|---|---|---|
+| Where dealerships wait to be planned | **Basket**; the action is **Plan later** | plan-later basket |
+| Putting a basket item or next step on a day | **Put on a day** | Plan it, Plan it now |
+| Changing the time on the same day | **Move** | Earlier / later |
+| Moving to another day, a call, or skipping | **Can't make it?** | Can't do it?, Move or change |
+| Something to get done | **To-do** | action point, task (Google Tasks keeps its name) |
+| Signing-up dealerships | **Signing up** | Sign-up & Onboarding |
+| What to do after a visit | **What's next with them?** | Next step (Next up is the day's next stop) |
+| Video call | **Google Meet** (Meet only on small buttons) | Call / Meet |
+| A fixed time | **Set time**; confirmed with the dealer: **Booked** | Exact time, Locked |
+| Not doing it | Past: **It didn't happen**; still to come: **Skip it** | |
+
+Distances from home read "14 mi from home". A decision maker reads "★ Decision maker". The month key sits above the calendar. Points on cards are quiet grey, not orange.

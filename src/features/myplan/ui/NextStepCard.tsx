@@ -159,7 +159,7 @@ export const NextStepCard: React.FC<{
     <Card className="space-y-4 border-blue-200 p-4">
       <div>
         <div className="flex items-center gap-2 text-[17px] font-bold text-slate-900">
-          <CalendarDays className="h-5 w-5 text-blue-600" /> Next step
+          <CalendarDays className="h-5 w-5 text-blue-600" /> What's next with them?
         </div>
         {value.from.length > 0 ? (
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-blue-900">
@@ -170,17 +170,17 @@ export const NextStepCard: React.FC<{
           </div>
         ) : (
           <div className="mt-1 flex items-center gap-1.5 text-[13px] text-slate-600">
-            <Sparkles className="h-3.5 w-3.5" /> Suggested for {dealership?.stage ?? 'this stage'} — change anything.
+            <Sparkles className="h-3.5 w-3.5" /> We've suggested a next step. Change anything.
           </div>
         )}
       </div>
 
       <Segmented
-        ariaLabel="Next step"
+        ariaLabel="What's next with them?"
         value={value.mode}
         onChange={mode => set({ mode, skipReason: mode === 'skip' ? value.skipReason ?? 'waiting' : value.skipReason })}
         options={[
-          { value: 'plan', label: 'Plan it' },
+          { value: 'plan', label: 'Put on a day' },
           { value: 'later', label: 'Plan later' },
           { value: 'skip', label: 'No next step' }
         ]}
@@ -269,7 +269,7 @@ export const NextStepCard: React.FC<{
                   );
                 })}
                 <label className="flex items-center gap-1.5 text-[14px] text-slate-700">
-                  <Clock3 className="h-4 w-4" /> Exact time
+                  <Clock3 className="h-4 w-4" /> Set time
                   <input type="time" className="min-h-[44px] rounded-xl border border-slate-300 px-2 text-[15px]" value={value.time ?? ''} onChange={e => set({ time: e.target.value || undefined })} />
                 </label>
               </div>
@@ -287,7 +287,7 @@ export const NextStepCard: React.FC<{
         </div>
       )}
 
-      {value.mode === 'later' && <p className="text-[14px] text-slate-600">It goes into your plan-later basket so you can drop it into a day when you plan your week.</p>}
+      {value.mode === 'later' && <p className="text-[14px] text-slate-600">It goes into your basket so you can drop it into a day when you plan your week.</p>}
 
       {value.mode === 'skip' && (
         <div className="space-y-2">
@@ -308,7 +308,7 @@ export const NextStepCard: React.FC<{
 
 /** Plain-text summary used after saving and on cards. */
 export const nextStepSummary = (v: NextStepValue) =>
-  v.mode === 'skip' ? `No next step — ${NEXT_SKIP_REASONS.find(r => r.id === v.skipReason)?.label ?? ''}` : v.mode === 'later' ? `In your plan-later basket: ${v.label}` : `${HOW_LABEL[v.how]} — ${describeNext(v)}`;
+  v.mode === 'skip' ? `No next step — ${NEXT_SKIP_REASONS.find(r => r.id === v.skipReason)?.label ?? ''}` : v.mode === 'later' ? `In your basket: ${v.label}` : `${HOW_LABEL[v.how]} — ${describeNext(v)}`;
 
 /** "Plan it" sheet for a dealership with no next step (from cards, Bench, Pipeline or the record). */
 export const NextStepSheet: React.FC<{ dealershipId: string; onClose: () => void }> = ({ dealershipId, onClose }) => {
@@ -364,13 +364,13 @@ export const NextStepSheet: React.FC<{ dealershipId: string; onClose: () => void
       return;
     }
     const slot = buildNextSlot(value, { userId: ctx.viewUser.id, target, workType: work, contactIds: contacts.slice(0, 1).map(c => c.id), contactNames: contacts.slice(0, 1).map(c => `${c.firstName} ${c.lastName}`), contacts }, d);
-    placeNextSlot(ctx, slot, value.index, value.mode === 'later' ? 'Added to your plan-later basket' : 'Next step added to your plan');
+    placeNextSlot(ctx, slot, value.index, value.mode === 'later' ? 'Added to your basket' : 'Added to your plan');
     setDone(nextStepSummary(value));
   };
 
   return (
     <Sheet
-      title={`Next step — ${d.dealershipName}`}
+      title={`What's next with ${d.dealershipName}`}
       summary={d.stage}
       onClose={onClose}
       footer={
@@ -380,7 +380,7 @@ export const NextStepSheet: React.FC<{ dealershipId: string; onClose: () => void
           </Button>
         ) : (
           <Button variant="primary" size="lg" block onClick={save} disabled={value.mode !== 'skip' && value.taskIds.length === 0}>
-            {value.mode === 'skip' ? 'Save — no next step' : value.mode === 'later' ? 'Add to plan-later basket' : 'Add to my plan'}
+            {value.mode === 'skip' ? 'Save — no next step' : value.mode === 'later' ? 'Add to my basket' : 'Add to my plan'}
           </Button>
         )
       }

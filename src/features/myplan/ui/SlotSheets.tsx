@@ -65,7 +65,7 @@ export const EditSlotSheet: React.FC<{ slotId: string; onClose: () => void }> = 
     { value: 'flow', label: 'Anytime' },
     { value: 'morning', label: 'Morning' },
     { value: 'afternoon', label: 'Afternoon' },
-    { value: 'exact', label: 'Exact time' }
+    { value: 'exact', label: 'Set time' }
   ];
 
   return (
@@ -103,7 +103,7 @@ export const EditSlotSheet: React.FC<{ slotId: string; onClose: () => void }> = 
           <h3 className="mb-2 text-[17px] font-bold text-slate-900">Day</h3>
           <DayChooser value={draft.date} onChange={d => patch({ date: d })} />
           <Button variant="ghost" className="mt-2" icon={<Inbox className="h-5 w-5" />} onClick={() => patch({ date: undefined, status: 'basket' })}>
-            Send back to plan-later basket
+            Back to my basket
           </Button>
         </section>
 
@@ -131,8 +131,8 @@ export const EditSlotSheet: React.FC<{ slotId: string; onClose: () => void }> = 
               <Checkbox
                 checked={!!draft.locked}
                 onChange={v => patch({ locked: v, timeMode: v ? 'exact' : draft.timeMode })}
-                label="Lock this time"
-                hint="For a confirmed appointment. Other items move around it."
+                label="Booked with the dealer"
+                hint="A confirmed appointment. Other stops move around it."
               />
             </div>
             <h3 className="mb-2 mt-4 text-[17px] font-bold text-slate-900">How long?</h3>
@@ -190,6 +190,8 @@ export const MoveSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
   if (!slot) return null;
   const isToday = slot.date === ctx.today;
   const tomorrow = nextWeekday(slot.date ?? ctx.today);
+  // Already over: it "didn't happen"; still to come: you "skip" it.
+  const over = !!slot.date && (slot.date < ctx.today || (isToday && (ctx.layout(slot.date).timings[slot.id]?.end ?? 24 * 60) <= ctx.nowMin));
 
   const done = (fn: () => void) => {
     fn();
@@ -197,7 +199,7 @@ export const MoveSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
   };
 
   return (
-    <Sheet title={`Move or change: ${slot.target.name}`} onClose={onClose} onBack={mode !== 'menu' ? () => setMode('menu') : undefined}>
+    <Sheet title={`Can't make it: ${slot.target.name}`} onClose={onClose} onBack={mode !== 'menu' ? () => setMode('menu') : undefined}>
       {mode === 'menu' && (
         <div className="space-y-2">
           {isToday && !isMessage(slot.how) && (
@@ -241,12 +243,12 @@ export const MoveSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
           {slot.target.kind !== 'block' && (
             <ChoiceCard
               icon={<Inbox className="h-6 w-6" />}
-              onClick={() => done(() => moveSlotToDay(slot.id, undefined, { message: `${slot.target.name} is in your plan-later basket` }))}
-              title="Plan it later"
-              subtitle="Put it in the plan-later basket"
+              onClick={() => done(() => moveSlotToDay(slot.id, undefined, { message: `${slot.target.name} is in your basket` }))}
+              title="Plan later"
+              subtitle="Keep it in your basket until you pick a day"
             />
           )}
-          <ChoiceCard icon={<SkipForward className="h-6 w-6" />} onClick={() => setMode('skip')} title="Skip it" subtitle="Say why — it won’t be lost" />
+          <ChoiceCard icon={<SkipForward className="h-6 w-6" />} onClick={() => setMode('skip')} title={over ? 'It didn’t happen' : 'Skip it'} subtitle="Say why. It won’t be lost." />
         </div>
       )}
       {mode === 'pick' && (
@@ -274,7 +276,7 @@ export const MoveSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
               onChange={e => setSkipReason(e.target.value)}
             />
           </label>
-          <Checkbox checked={keepInBasket} onChange={setKeepInBasket} label="Put it back in my plan-later basket" hint="So it isn’t forgotten" />
+          <Checkbox checked={keepInBasket} onChange={setKeepInBasket} label="Put it back in my basket" hint="So it isn’t forgotten" />
           <Button
             variant="primary"
             size="lg"

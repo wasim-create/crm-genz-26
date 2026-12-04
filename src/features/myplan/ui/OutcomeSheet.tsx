@@ -345,7 +345,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
               {shift < 0 ? `You finished early — the rest of today can move ${formatDuration(Math.abs(shift))} earlier.` : `You ran over — the rest of today needs to move ${formatDuration(shift)} later.`}
             </div>
             <div className="text-[15px] text-blue-900">
-              {rp!.changes.length} stop{rp!.changes.length === 1 ? '' : 's'} would change. Locked appointments stay where they are.
+              {rp!.changes.length} stop{rp!.changes.length === 1 ? '' : 's'} would change. Booked times stay where they are.
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -367,13 +367,13 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
           {result.points > 0 ? <Trophy className="h-12 w-12 text-amber-500" /> : <CheckCircle2 className="h-12 w-12 text-emerald-600" />}
           <div className="mt-2 text-[22px] font-extrabold text-slate-900">{result.points > 0 ? `+${result.points} points` : wasDone ? 'Changes saved' : 'Saved'}</div>
           <p className="mt-1 text-[16px] text-slate-600">
-            {result.queued ? 'No signal right now — saved on your phone and will sync to the CRM when you’re back online.' : 'The CRM has been updated for you.'}
+            {result.queued ? 'No signal right now — saved on your phone and will sync to the CRM when you’re back online.' : `Saved to ${slot.target.name}’s record.`}
           </p>
           {result.queued && <WifiOff className="mt-2 h-6 w-6 text-slate-500" />}
         </Card>
         {!wasDone && savedNext && (
           <Card className={`mt-4 space-y-3 p-4 ${savedNext.mode === 'skip' ? 'border-amber-300 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
-            <div className="text-[17px] font-bold text-slate-900">{savedNext.mode === 'skip' ? 'No next step' : 'Next step'}</div>
+            <div className="text-[17px] font-bold text-slate-900">{savedNext.mode === 'skip' ? 'No next step' : 'What’s next'}</div>
             <div className="text-[16px] text-slate-800">{nextStepSummary(savedNext)}</div>
             <div className="flex flex-wrap gap-2">
               {savedNext.mode === 'plan' && (
@@ -391,7 +391,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
               )}
               {savedNext.mode === 'skip' && slot.target.kind === 'dealership' && (
                 <Button variant="primary" onClick={() => openSheet({ kind: 'nextstep', dealershipId: slot.target.id })}>
-                  Plan it now
+                  Plan what’s next
                 </Button>
               )}
               <Button variant="ghost" onClick={onClose}>
@@ -429,7 +429,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
       <div className="space-y-6">
         {wasDone && editWin.closesAt && ownPlan && editWin.open && (
           <Card className="flex items-center gap-2 bg-blue-50 p-3 text-[15px] text-blue-900">
-            <Clock className="h-5 w-5" /> You can change outcomes, contacts, notes and action points until {editWin.closesAt.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.
+            <Clock className="h-5 w-5" /> You can change results, contacts, notes and to-dos until {editWin.closesAt.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.
           </Card>
         )}
         {needsReason && (
@@ -545,7 +545,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
 
         {!wasDone && slot.target.kind !== 'block' && (
           <Card className="space-y-2 p-4">
-            <div className="text-[17px] font-bold text-slate-900">Action points</div>
+            <div className="text-[17px] font-bold text-slate-900">To-dos from this visit</div>
             {noteTips.map(t => (
               <Checkbox
                 key={t.title}
@@ -568,14 +568,14 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
                     className="ml-4 mt-1 min-h-[44px] w-[calc(100%-1rem)] rounded-xl border border-slate-300 px-3 text-[15px]"
                     value={tipEdits[t] ?? t}
                     onChange={e => setTipEdits(x => ({ ...x, [t]: e.target.value }))}
-                    aria-label="Edit action point"
+                    aria-label="Edit to-do"
                   />
                 )}
               </div>
             ))}
             <input
               className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-[16px]"
-              placeholder="+ Add your own action point"
+              placeholder="+ Add a to-do"
               value={manualAp}
               onChange={e => setManualAp(e.target.value)}
             />
