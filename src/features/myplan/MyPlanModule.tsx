@@ -1,6 +1,6 @@
 // My Plan — the sales rep's day, week and month. Entry point used by App.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Undo2, X } from 'lucide-react';
 import {
   Activity,
@@ -20,14 +20,19 @@ import { NextStepSheet } from './ui/NextStepCard';
 import { layoutDay } from './engine/schedule';
 import { isMessage } from './engine/tasks';
 import { addDays, todayISO, toHHMM } from './engine/time';
-import { dismissToast, ensureSeeded, getSettings, lunchFor, setActiveUser, undo, useMyPlanState } from './data/store';
-import { wallClock, zoneDiffMinutes, zoneFor, zoneForRegion } from './engine/timezones';
+import { dismissToast, ensureSeeded, getSettings, updateSettings, lunchFor, setActiveUser, patchSlotsQuietly, undo, useMyPlanState } from './data/store';
+import { instantAt, wallClock, zoneDiffMinutes, zoneFor, zoneForRegion } from './engine/timezones';
+import { meetingsDoneByTime } from './engine/nextUp';
 import type { LayoutContext } from './engine/schedule';
 import type { PlanSlot } from './types';
 import type { ProspectFormResult } from '../../components/forms/ProspectForm';
 import { mockGoogleCalendar } from './connectors/googleConnectors';
 import { buildSuggestions } from './services/suggestions';
 import { MyPlanContextValue, MyPlanProvider, SheetState } from './ui/context';
+import { HelpSheet } from './ui/HelpUI';
+import { HintId } from './help/articles';
+import { claimHint, closeHint, freshVisit, HintState } from './engine/hints';
+import { logUsage, noteAddEnd, setUsageUser } from './data/usage';
 import { sheetStepBack } from './ui/primitives';
 import { useBackLayer } from '../../utils/backStack';
 import { Header, MonthView } from './ui/HeaderAndMonth';
@@ -85,14 +90,45 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
   const today = clock.date;
   const [date, setDate] = useState(today);
   const [view, setView] = useState<'day' | 'week' | 'month'>('day');
-  const [sheet, setSheet] = useState<SheetState>(null);
+  const [sheet, setSheetRaw] = useState<SheetState>(null);
+  // Usage log: which form opened (never what's typed in it), and add flows from start to end.
+  const FEATURE: Partial<Record<NonNullable<SheetState>['kind'], string>> = { add: 'add', addchoose: 'add', block: 'block', outcome: 'outcome', move: 'move', logpick: 'logpick', todo: 'todo', basket: 'basket' };
+  const ADDING = ['add', 'addchoose', 'block'];
+  const sheetRef = useRef<SheetState>(null);
+  const setSheet = (next: SheetState) => {
+    const prev = sheetRef.current;
+    const wasAdding = !!prev && ADDING.includes(prev.kind) && !(prev.kind === 'block' && prev.slotId);
+    const isAdding = !!next && ADDING.includes(next.kind) && !(next.kind === 'block' && next.slotId);
+    if (isAdding && !wasAdding) logUsage('add_start');
+    if (wasAdding && !isAdding) noteAddEnd();
+    if (next && next.kind !== prev?.kind && FEATURE[next.kind]) logUsage('use', FEATURE[next.kind]);
+    sheetRef.current = next;
+    setSheetRaw(next);
+  };
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
   }, []);
 
-  useEffect(() => setViewUserId(currentUser.id), [currentUser.id]);
+  useEffect(() => {
+    setViewUserId(currentUser.id);
+    // A new person signs in: start on today.
+    setView('day');
+    setDate(today);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser.id]);
+
+  // Managers dip in and out to check on reps: coming back to My Plan always opens on today.
+  const wasVisible = useRef(pageVisible);
+  useEffect(() => {
+    if (pageVisible && !wasVisible.current && ['manager', 'team_lead', 'owner', 'executive'].includes(currentUser.role)) {
+      setView('day');
+      setDate(today);
+    }
+    wasVisible.current = pageVisible;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageVisible]);
 
   useEffect(() => {
     if (dealerships.length > 0)
@@ -100,6 +136,17 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
   }, [dealerships.length, state.seededOn, users, contacts, groups, catalog, today]);
 
   useEffect(() => setActiveUser(currentUser.id), [currentUser.id]);
+  useEffect(() => setUsageUser(currentUser.id), [currentUser.id]);
+  // One "open" per visit to My Plan (for first-day measures); a hint per visit at most.
+  const [hintVisit, setHintVisit] = useState<HintState & { visit: number }>(() => ({ ...freshVisit([]), visit: 0 }));
+  useEffect(() => {
+    if (!pageVisible) return;
+    setUsageUser(currentUser.id);
+    logUsage('open', view);
+    // A new visit: hints ask again once this has re-rendered (see useHint).
+    setHintVisit(v => ({ ...freshVisit([]), visit: v.visit + 1 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageVisible, currentUser.id]);
 
   const viewUser = users.find(u => u.id === viewUserId) ?? currentUser;
   const readOnly = viewUser.id !== currentUser.id;
@@ -190,6 +237,24 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
     props.onRequestHandled?.();
   }, [props.request?.nonce]);
 
+  // Team meetings, training and personal time count as done once their time has passed
+  // (today and the past week), so reps don't log them by hand. They can still say it didn't happen.
+  useEffect(() => {
+    if (readOnly) return;
+    const patches: { id: string; patch: Partial<PlanSlot> }[] = [];
+    for (let i = -7; i <= 0; i++) {
+      const d = addDays(today, i);
+      const list = (byDate.get(d) ?? []).filter(x => x.userId === currentUser.id);
+      if (!list.length) continue;
+      const lay = layout(d);
+      for (const m of meetingsDoneByTime(list, id => lay.timings[id]?.end, i < 0 ? 24 * 60 : clock.minutes)) {
+        const end = lay.timings[m.id]?.end;
+        patches.push({ id: m.id, patch: { status: 'done', autoDone: true, completedAt: end !== undefined ? instantAt(d, end, zone).toISOString() : new Date().toISOString() } });
+      }
+    }
+    patchSlotsQuietly(patches);
+  }, [readOnly, today, clock.minutes, state.slots]);
+
   // Keep the (demo) Google Calendar in step with the plan.
   useEffect(() => {
     if (readOnly) return;
@@ -212,6 +277,31 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
     }, 1200);
     return () => clearTimeout(t);
   }, [byDate, readOnly, viewUser.id, engine, home, today]);
+
+  const seenHints = (settings.hintsSeen ?? []) as HintId[];
+  const hintState: HintState = { ...hintVisit, seen: seenHints };
+  const hints: MyPlanContextValue['hints'] = {
+    visit: hintVisit.visit,
+    active: readOnly || hintState.active === undefined || seenHints.includes(hintState.active) ? undefined : hintState.active,
+    claim: id => {
+      if (readOnly) return;
+      setHintVisit(v => {
+        const seen = (getSettings(currentUser.id).hintsSeen ?? []) as HintId[];
+        const next = claimHint({ ...v, seen }, id);
+        return next.active === v.active ? v : { ...v, active: next.active };
+      });
+    },
+    close: (id, followed) => {
+      const next = closeHint({ ...hintVisit, seen: (getSettings(currentUser.id).hintsSeen ?? []) as HintId[] }, id);
+      setHintVisit(v => ({ ...v, active: next.active, doneThisVisit: next.doneThisVisit }));
+      updateSettings(currentUser.id, { hintsSeen: next.seen, ...(id === 'H1' ? { walkthroughDone: true } : {}) });
+      logUsage(followed ? 'hint_followed' : 'hint_dismissed', id);
+    },
+    reset: () => {
+      updateSettings(currentUser.id, { hintsSeen: [], walkthroughDone: false });
+      setHintVisit(v => ({ ...freshVisit([]), visit: v.visit + 1 }));
+    }
+  };
 
   const value: MyPlanContextValue = {
     today,
@@ -255,6 +345,7 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
     onClaimDealership: props.onClaimDealership,
     onOpenDealership: props.onOpenDealership,
     showPlanPage: pageVisible ? undefined : props.onOpenPlan,
+    hints,
     banner: props.banner
   };
 
@@ -264,7 +355,13 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
     <MyPlanProvider value={value}>
       {pageVisible && (
       <div className="mx-auto max-w-6xl text-[16px] 2xl:max-w-7xl" style={settings.biggerText ? { zoom: 1.15 } : undefined}>
-        <Header viewers={viewers} onViewUser={setViewUserId} />
+        <Header
+          viewers={viewers}
+          onViewUser={id => {
+            setViewUserId(id);
+            if (id !== currentUser.id) logUsage('manager_view', id);
+          }}
+        />
         <ReminderBanner />
         {!state.seededOn ? (
           <div className="py-16 text-center text-slate-500">Loading your plan…</div>
@@ -296,6 +393,7 @@ export const MyPlanModule: React.FC<MyPlanModuleProps> = props => {
       {sheet?.kind === 'time' && <TimeSheet slotId={sheet.slotId} onClose={close} />}
       {sheet?.kind === 'lunch' && <LunchSheet date={sheet.date} onClose={close} />}
       {sheet?.kind === 'replan' && <ReplanSheet date={sheet.date} onClose={close} />}
+      {sheet?.kind === 'help' && <HelpSheet topic={sheet.topic} onClose={close} />}
 
       {state.toast && (
         <div

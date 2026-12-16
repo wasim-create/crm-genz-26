@@ -134,3 +134,54 @@ Don't build a second visit form.
 - Search (`engine/logSearch.ts`) matches name, city, street, ZIP, contact name and group name. Matches that aren't on the rep's list come back under "Not on your list" with the reason and what tapping does: lost ("Log it anyway"), prospect pool ("Claim it and log"), a teammate's ("Log it for Kevin", noted on the visit).
 - "Not in the list? Add a new dealership" opens the prospect form and carries straight on to logging.
 - The form says "Logging for <name> · <relationship> · <street>" with "Not this one?" back to the picker.
+
+## One name for each thing (readiness stage 2)
+
+Use these words everywhere in My Plan, the dealership page and My team:
+
+| Thing | Say | Don't say |
+|---|---|---|
+| Where dealerships wait to be planned | **Basket**; the action is **Plan later** | plan-later basket |
+| Putting a basket item or next step on a day | **Put on a day** | Plan it, Plan it now |
+| Changing the time on the same day | **Move** | Earlier / later |
+| Moving to another day, a call, or skipping | **Can't make it?** | Can't do it?, Move or change |
+| Something to get done | **To-do** | action point, task (Google Tasks keeps its name) |
+| Signing-up dealerships | **Signing up** | Sign-up & Onboarding |
+| What to do after a visit | **What's next with them?** | Next step (Next up is the day's next stop) |
+| Video call | **Google Meet** (Meet only on small buttons) | Call / Meet |
+| A fixed time | **Set time**; confirmed with the dealer: **Booked** | Exact time, Locked |
+| Not doing it | Past: **It didn't happen**; still to come: **Skip it** | |
+
+Distances from home read "14 mi from home". A decision maker reads "★ Decision maker". The month key sits above the calendar. Points on cards are quiet grey, not orange.
+
+## Fewer steps, less noise (readiness stage 3)
+
+- **Add, dealership first:** pick the dealership → **Check the details** (How, What you'll do, Who you'll speak with, each filled in and opened with "Change") → When → done. Emailing or texting several dealerships starts from the message instead (link on the pick step).
+- **Phones keep the day first:** to-dos and the basket are one line each ("4 to-dos today", "Basket · 3 waiting to plan"); bigger screens show them in full.
+- **Visit form:** "What's next with them?" is one line ("Phone call — Check the first deals · Wed, Nov 25 ~10:00 AM") with **Change**; the full planner opens in place. Open to-dos for the dealership are listed under "Already on your list"; ones the visit mentions are ticked, with the word that matched (`engine/todoMatch.ts`), and are ticked off on save.
+- **To-do entry:** "What needs doing?" and Due. "About a dealership?" and "Block time for it instead" appear once something is typed.
+- **Meetings (agreed rule):** joining from My Plan marks a meeting done ("You joined at 10:01 AM"). Internal meetings count as done once their time has passed; dealer Google Meets still ask how it went. "It didn't happen" is always one tap away. A banner offers Join 5 minutes before a Google Meet.
+- **Managers** see a rep's Next up ("Next up for Kelley", with "Checked in at …" or "Not started yet") and Still to log, read-only. My Plan opens on today when a manager comes back to it.
+- **Dealership list in Add:** one row of tabs, then search, then a single **Filter** button (quick filters, State, Type, F&I system). The stage shows once, as a chip ("Negotiation · Hot").
+- **Settings:** test-only tools sit in a dashed "Testing tools" card that disappears with the demo clock at go-live.
+
+## Help layers (readiness stage 4)
+
+Help comes in four layers, each a safety net for the one above. If people keep reaching for help in one place, fix that screen; don't add more help.
+
+- **Empty screens say what goes there**, with one button: today ("Nothing planned today" · Add · Open basket), a future day, the weekend ("Want to get next week ready?" · Plan my week), a past day, a rep's empty day for managers (Suggest a priority), the basket, to-dos, an empty week, and Log a visit or call with nothing to go on (the search box gets the cursor).
+- **One-time hints** (`help/articles.ts` → `HINTS`, rules in `engine/hints.ts`):
+  - Each hint shows once, next to the thing it's about.
+  - Only one hint shows per visit to My Plan.
+  - Each has **Got it**. Doing what a hint says also counts as following it.
+  - **Help → Show the tips again** brings them all back.
+  - H1 is the tour, H2 Next up, H3 Still to log, H4 the result buttons, H5 the timeline, H6 the first yellow note, H7 when something goes in the basket.
+- **Tappable words:** sales words with a dotted underline show a one-line meaning just below when tapped (`Term`, `TermText`). They appear only where the word isn't already inside a button. The full list is in Help → Words we use.
+- **Help articles:** 14 articles, under ⋯ → **Help**. Each is a few lines that name the buttons exactly.
+- **The ? on every form** opens that form's article in place, so nothing typed is lost, with an "Ask in your own words" box.
+- **Smart help** (`engine/smartHelp.ts`) is worked out in code, from the articles and today's plan:
+  - It moves, logs or explains a named stop, quoting the yellow note's own reason.
+  - It explains a sales word, and covers forgetting to log yesterday, the weekly reminder and running late.
+  - Otherwise it gives the best article, or up to three articles plus a note of the question.
+  - It only offers buttons that already exist, and never changes the plan by itself.
+- **Usage log** (`data/usage.ts`): which button, which screen and when, never what anyone writes. It stays on the device until the shared database exists. Managers and owners see the launch measures in My Plan settings → "How My Plan is being used" (`engine/measures.ts`), with the questions help couldn't answer.

@@ -64,6 +64,10 @@ export interface EditLogEntry {
 export interface PlanSlot {
   /** The meeting's own video link (from the calendar invite), when there is one. */
   meetUrl?: string;
+  /** When the rep tapped Join meeting in My Plan (counts as attended). */
+  joinedAt?: string;
+  /** Marked done by My Plan because a meeting's time passed (the rep can still say it didn't happen). */
+  autoDone?: boolean;
   id: string;
   userId: string;
   /** YYYY-MM-DD. Undefined while the slot is in the plan-later basket. */
@@ -170,6 +174,8 @@ export interface MyPlanSettings {
   reminderAsked: boolean;
   walkthroughDone: boolean;
   aiSuggestions: boolean;
+  /** One-time hints already closed (H2…H7). */
+  hintsSeen?: string[];
 }
 
 export interface EngineSettings {

@@ -17,7 +17,10 @@ import { streetLine } from '../engine/logSearch';
 import { RelChip } from './LogPickerSheet';
 import { addActionPoints, dismissToast, isOffline, submitWriteback, updateActionPoint, updateSlot, upsertSlots, useMyPlanState } from '../data/store';
 import { buildWriteback, describeTask, suggestActionPoints, suggestStageChange } from '../services/writeback';
+import { todosDoneByVisit } from '../engine/todoMatch';
+import { logUsage } from '../data/usage';
 import { Button, Card, Checkbox, Segmented, Sheet } from './primitives';
+import { Hint, HelpPanel, TermText, useFollowHint } from './HelpUI';
 import { useMyPlan } from './context';
 import { ContactsEditor, TasksEditor } from './parts';
 import { newId, productName } from './slotHelpers';
@@ -133,6 +136,21 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
   // Results the rep has actually picked: nothing counts as "Done" until they say so.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(slot?.status === 'done' ? (slot.tasks ?? []).map(t => t.taskId) : []));
   const [askResult, setAskResult] = useState(false);
+  const followHint = useFollowHint();
+  // Open to-dos for this dealership: tick the ones this visit took care of.
+  const openTodos = useMemo(
+    () => (dealership && !wasDone ? state.actionPoints.filter(a => !a.done && a.dealershipId === dealership.id && a.userId === slot?.userId) : []),
+    [state.actionPoints, dealership, wasDone, slot?.userId]
+  );
+  const todoMatches = useMemo(() => {
+    const did = [
+      ...tasks.filter(t => picked.has(t.taskId)).flatMap(t => [TASK_BY_ID[t.taskId]?.label ?? '', ...(t.productIds ?? []).map(id => catalog.find(p => p.id === id)?.name ?? '')]),
+      note
+    ];
+    return todosDoneByVisit(openTodos, did, slot?.target.name ?? '');
+  }, [openTodos, tasks, picked, note, catalog, slot?.target.name]);
+  const [todoTick, setTodoTick] = useState<Record<string, boolean>>({});
+  const todoTicked = (id: string) => todoTick[id] ?? todoMatches.some(m => m.id === id);
 
   // Every hook is above this line: the item can disappear while the form is open
   // (synced away, removed by a manager, or the person switched), and then the form just closes.
@@ -141,6 +159,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
   const setOutcome = (taskId: string, outcome: TaskOutcome) => {
     setTasks(ts => ts.map(t => (t.taskId === taskId ? { ...t, outcome } : t)));
     setPicked(p => new Set(p).add(taskId));
+    followHint('H4');
   };
   const listen = () => {
     if (listening) {
@@ -276,6 +295,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
     }
 
     const queued = submitWriteback(wb);
+    logUsage('log_saved', isDraft || slot.unplanned ? 'unplanned' : 'planned');
     const doneSlot: PlanSlot = { ...finalSlot, status: 'done', completedAt: nowISO, pointsAwarded: wb.totalPoints };
     let dayNow: PlanSlot[] | null = null;
     if (isDraft) {
@@ -285,6 +305,8 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
       upsertSlots(dayNow);
     } else updateSlot(slot.id, doneSlot, { message: undefined, undoable: false });
     addActionPoints(wb.actionPoints);
+    // To-dos this visit took care of are ticked off with it (and in Google Tasks).
+    for (const a of openTodos) if (todoTicked(a.id)) updateActionPoint(a.id, { done: true, doneAt: nowISO, slotId: a.slotId ?? slot.id });
     if (nv && nv.mode !== 'skip') {
       const nextSlot = buildNextSlot(nv, { userId: slot.userId, target: slot.target, workType: slot.workType, contactIds: spoke.contactIds, contactNames: spoke.contactNames, contacts: dealership ? ctx.contacts.filter(c => c.dealershipId === dealership.id) : [] }, dealership);
       const placeCtx = { daySlots: (d: string) => (dayNow && d === doneSlot.date ? dayNow : ctx.daySlots(d)), layoutCtx: ctx.layoutCtx };
@@ -345,7 +367,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
               {shift < 0 ? `You finished early — the rest of today can move ${formatDuration(Math.abs(shift))} earlier.` : `You ran over — the rest of today needs to move ${formatDuration(shift)} later.`}
             </div>
             <div className="text-[15px] text-blue-900">
-              {rp!.changes.length} stop{rp!.changes.length === 1 ? '' : 's'} would change. Locked appointments stay where they are.
+              {rp!.changes.length} stop{rp!.changes.length === 1 ? '' : 's'} would change. Booked times stay where they are.
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -367,13 +389,13 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
           {result.points > 0 ? <Trophy className="h-12 w-12 text-amber-500" /> : <CheckCircle2 className="h-12 w-12 text-emerald-600" />}
           <div className="mt-2 text-[22px] font-extrabold text-slate-900">{result.points > 0 ? `+${result.points} points` : wasDone ? 'Changes saved' : 'Saved'}</div>
           <p className="mt-1 text-[16px] text-slate-600">
-            {result.queued ? 'No signal right now — saved on your phone and will sync to the CRM when you’re back online.' : 'The CRM has been updated for you.'}
+            {result.queued ? 'No signal right now — saved on your phone and will sync to the CRM when you’re back online.' : `Saved to ${slot.target.name}’s record.`}
           </p>
           {result.queued && <WifiOff className="mt-2 h-6 w-6 text-slate-500" />}
         </Card>
         {!wasDone && savedNext && (
           <Card className={`mt-4 space-y-3 p-4 ${savedNext.mode === 'skip' ? 'border-amber-300 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
-            <div className="text-[17px] font-bold text-slate-900">{savedNext.mode === 'skip' ? 'No next step' : 'Next step'}</div>
+            <div className="text-[17px] font-bold text-slate-900">{savedNext.mode === 'skip' ? 'No next step' : 'What’s next'}</div>
             <div className="text-[16px] text-slate-800">{nextStepSummary(savedNext)}</div>
             <div className="flex flex-wrap gap-2">
               {savedNext.mode === 'plan' && (
@@ -391,7 +413,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
               )}
               {savedNext.mode === 'skip' && slot.target.kind === 'dealership' && (
                 <Button variant="primary" onClick={() => openSheet({ kind: 'nextstep', dealershipId: slot.target.id })}>
-                  Plan it now
+                  Plan what’s next
                 </Button>
               )}
               <Button variant="ghost" onClick={onClose}>
@@ -418,6 +440,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
   return (
     <Sheet
       title={wasDone ? `Edit: ${slot.target.name}` : slot.unplanned ? 'Log a visit or call' : 'How did it go?'}
+      helpPanel={close => <HelpPanel topic="logging" onClose={close} />}
       summary={`${HOW_LABEL[spoke.how]} · ${slot.target.name}`}
       onClose={onClose}
       footer={
@@ -429,7 +452,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
       <div className="space-y-6">
         {wasDone && editWin.closesAt && ownPlan && editWin.open && (
           <Card className="flex items-center gap-2 bg-blue-50 p-3 text-[15px] text-blue-900">
-            <Clock className="h-5 w-5" /> You can change outcomes, contacts, notes and action points until {editWin.closesAt.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.
+            <Clock className="h-5 w-5" /> You can change results, contacts, notes and to-dos until {editWin.closesAt.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.
           </Card>
         )}
         {needsReason && (
@@ -451,7 +474,10 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
             <span className="font-bold text-slate-900">{dealership.dealershipName}</span>
             <RelChip d={dealership} />
             <span className="text-slate-600">{streetLine(dealership)}</span>
-            <button type="button" onClick={() => ctx.openSheet({ kind: 'logpick' })} className="ml-auto min-h-[44px] cursor-pointer px-1 text-[15px] font-semibold text-blue-700 underline">
+            <button type="button" onClick={() => {
+                logUsage('not_this_one');
+                ctx.openSheet({ kind: 'logpick' });
+              }} className="ml-auto min-h-[44px] cursor-pointer px-1 text-[15px] font-semibold text-blue-700 underline">
               Not this one?
             </button>
           </div>
@@ -480,6 +506,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
           </Card>
         )}
 
+        <Hint id="H4" due={!wasDone && ownPlan && tasks.length > 0} />
         {tasks.map(task => (
           <TaskOutcomeCard key={task.taskId} task={task} unpicked={!wasDone && !picked.has(task.taskId)} ask={askResult && unanswered.includes(task.taskId)} onChange={o => setOutcome(task.taskId, o)} />
         ))}
@@ -540,12 +567,31 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
             workType={slot.workType}
             dealership={dealership}
             ignoreSlotId={slot.id}
+            compact
           />
         )}
 
         {!wasDone && slot.target.kind !== 'block' && (
           <Card className="space-y-2 p-4">
-            <div className="text-[17px] font-bold text-slate-900">Action points</div>
+            <div className="text-[17px] font-bold text-slate-900">To-dos from this visit</div>
+            {openTodos.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[15px] font-semibold text-slate-800">Already on your list. Tick any you did on this visit.</div>
+                {openTodos.map(a => {
+                  const m = todoMatches.find(x => x.id === a.id);
+                  return (
+                    <Checkbox
+                      key={a.id}
+                      checked={todoTicked(a.id)}
+                      onChange={v => setTodoTick(x => ({ ...x, [a.id]: v }))}
+                      label={a.title}
+                      hint={m ? `Ticked because this visit mentions “${m.because}”. Untick if it still needs doing.` : a.dueDate ? `Due ${formatDayLabel(a.dueDate)}` : undefined}
+                    />
+                  );
+                })}
+                <div className="pt-1 text-[15px] font-semibold text-slate-800">New to-dos</div>
+              </div>
+            )}
             {noteTips.map(t => (
               <Checkbox
                 key={t.title}
@@ -568,14 +614,14 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
                     className="ml-4 mt-1 min-h-[44px] w-[calc(100%-1rem)] rounded-xl border border-slate-300 px-3 text-[15px]"
                     value={tipEdits[t] ?? t}
                     onChange={e => setTipEdits(x => ({ ...x, [t]: e.target.value }))}
-                    aria-label="Edit action point"
+                    aria-label="Edit to-do"
                   />
                 )}
               </div>
             ))}
             <input
               className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-[16px]"
-              placeholder="+ Add your own action point"
+              placeholder="+ Add a to-do"
               value={manualAp}
               onChange={e => setManualAp(e.target.value)}
             />
@@ -623,7 +669,7 @@ const TaskOutcomeCard: React.FC<{ task: SlotTask; unpicked?: boolean; ask?: bool
   const name = (id: string) => productName(catalog, id);
   return (
     <Card className={`p-4 ${ask ? 'border-amber-400 ring-2 ring-amber-200' : ''}`}>
-      <div className="mb-3 text-[18px] font-bold text-slate-900">{def?.label ?? task.taskId}</div>
+      <div className="mb-3 text-[18px] font-bold text-slate-900">{def ? <TermText text={def.label} /> : task.taskId}</div>
       {o.kind === 'simple' && (
         <div id={`result-${task.taskId}`}>
           <Segmented ariaLabel={`${def?.label ?? 'Result'}: how did it go?`} value={unpicked ? undefined : o.result} onChange={v => onChange({ kind: 'simple', result: v })} options={SIMPLE} />

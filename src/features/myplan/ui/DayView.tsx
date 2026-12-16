@@ -1,39 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  CalendarPlus,
-  Car,
-  CheckCircle2,
-  Clock,
-  Coffee,
-  Home,
-  Inbox,
-  ListTodo,
-  Mail,
-  MapPin,
-  Phone,
-  Plus,
-  RefreshCw,
-  Send,
-  Timer,
-  Video,
-  X,
-  ClipboardCheck,
-  ChevronUp,
-  ChevronDown,
-  ArrowUp,
-  History
-} from 'lucide-react';
+import { AlertTriangle, CalendarPlus, Car, CheckCircle2, Clock, Coffee, Home, Inbox, ListTodo, Mail, MapPin, Phone, Plus, RefreshCw, Send, Timer, Video, X, ClipboardCheck, ChevronUp, ChevronRight, ChevronDown, ArrowUp, History, Star, CalendarDays } from 'lucide-react';
 import { PlanSlot } from '../types';
-import { DayLayout, dragIntent, holdRestOfDay, insertAt, layoutDay, nudgedTime, replanPreview, suggestEarlierGap } from '../engine/schedule';
-import { addDays, format12h, formatDayLong, formatDuration, toHHMM } from '../engine/time';
+import { DayLayout, dragIntent, holdRestOfDay, insertAt, isoToLocalMin, layoutDay, nudgedTime, replanPreview, suggestEarlierGap } from '../engine/schedule';
+import { addDays, format12h, formatDayLong, formatDuration, isWeekend, nextWeekday, toHHMM } from '../engine/time';
 import { isClockChangeDay } from '../engine/timezones';
 import { arrowMove, updateActionPoint, updateSettings, updateSlot, upsertSlots, useMyPlanState } from '../data/store';
 import { Button, Card, EmptyState, SectionTitle } from './primitives';
+import { Hint, HintCard, useFollowHint, useHint } from './HelpUI';
 import { SlotCard } from './SlotCard';
 import { useMyPlan } from './context';
 import { mapsUrl } from './slotHelpers';
-import { nextMessage, overdueMessages, pickNextUp } from '../engine/nextUp';
+import { nextMessage, overdueMessages, pickNextUp, startingSoon } from '../engine/nextUp';
 import { isMessage } from '../engine/tasks';
 
 const FULLNESS_TEXT: Record<DayLayout['fullness'], { label: string; tone: string; width: string }> = {
@@ -72,7 +49,8 @@ export const DayView: React.FC = () => {
   // Next up = what's happening now, or the next thing that isn't over yet.
   // Anything already over and not logged goes in "Still to log" instead.
   const nowMin = ctx.nowMin;
-  const showNext = isToday && !readOnly;
+  // Managers see the same Next up and Still to log, read-only, to answer "where is she now?"
+  const showNext = isToday;
   const picked = showNext ? pickNextUp(sequence, id => lay.timings[id]?.end, nowMin) : { next: undefined, missed: [] as PlanSlot[] };
   const nextSlot = picked.next;
   const sendAt = new Map(lay.messages.map(m => [m.slotId, m.sendTime]));
@@ -88,21 +66,15 @@ export const DayView: React.FC = () => {
 
   const refs = useRef(new Map<string, HTMLLIElement>());
   const [drag, setDrag] = useState<DragState | null>(null);
-  const [tipSeen, setTipSeen] = useState(() => {
+  const followHint = useFollowHint();
+  // Before hints had one home, this tip remembered itself here; someone who closed it then doesn't see it again.
+  const [tipSeen] = useState(() => {
     try {
       return localStorage.getItem(TIP_KEY) === '1';
     } catch {
       return true;
     }
   });
-  const dismissTip = () => {
-    setTipSeen(true);
-    try {
-      localStorage.setItem(TIP_KEY, '1');
-    } catch {
-      /* ignore */
-    }
-  };
 
   // ----- smart drag -----
   const intentFor = (d: DragState) => {
@@ -130,7 +102,7 @@ export const DayView: React.FC = () => {
     const belowId = lay.sequence[idx + 1];
     const h = (id?: string) => (id ? refs.current.get(id)?.offsetHeight ?? 180 : 180);
     setDrag({ id: slot.id, startY: e.clientY, dy: 0, aboveId, belowId, aboveH: h(aboveId), belowH: h(belowId) });
-    if (!tipSeen) dismissTip();
+    followHint('H5');
   };
 
   const moveDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -176,8 +148,10 @@ export const DayView: React.FC = () => {
     };
   };
 
-  const arrow = (slot: PlanSlot, dir: 'up' | 'down') =>
+  const arrow = (slot: PlanSlot, dir: 'up' | 'down') => {
+    followHint('H5');
     arrowMove(viewUser.id, date, slot.id, dir, `Moved ${slot.target.name} ${dir === 'up' ? 'earlier' : 'later'}. Times updated.`);
+  };
 
   // ----- banners -----
   const replan = isToday && !readOnly ? replanPreview(slots, ctx.layoutCtx(date)) : { changes: [] as unknown[] };
@@ -360,7 +334,11 @@ export const DayView: React.FC = () => {
         </Card>
       )}
 
-      {!readOnly && !ctx.settings.walkthroughDone && <TourHint />}
+      <TourHint due={!readOnly && !ctx.settings.walkthroughDone} />
+      {showNext && !readOnly && (() => {
+        const soon = startingSoon(sequence, id => lay.timings[id]?.start, nowMin);
+        return soon ? <JoinSoon slot={soon} start={lay.timings[soon.id].start} /> : null;
+      })()}
 
       {/* Phones: "Worth a look" as one line, so the day comes first. Bigger screens: in full, below the day. */}
       {ctx.banner && !readOnly && <div className="mb-3 md:hidden">{ctx.banner('line')}</div>}
@@ -380,16 +358,7 @@ export const DayView: React.FC = () => {
       {(sequence.length > 0 || messages.length > 0) && (
         <>
           <SectionTitle>Visits, calls and meetings</SectionTitle>
-          {editable && !tipSeen && sequence.length > 1 && (
-            <Card className="mb-3 flex items-start gap-3 border-blue-200 bg-blue-50 p-3 text-[15px] text-blue-950">
-              <span className="flex-1">
-                <span className="font-bold">Tip:</span> ▲ ▼ swap stops. Hold ⋮⋮ and drag to fine-tune the time.
-              </span>
-              <button type="button" aria-label="Dismiss tip" onClick={dismissTip} className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-blue-100">
-                <X className="h-5 w-5" />
-              </button>
-            </Card>
-          )}
+          <Hint id="H5" due={editable && !tipSeen && sequence.length > 1} className="mb-3" />
           {sequence.length === 0 ? (
             <Card className="p-4 text-[16px] text-slate-600">No visits or calls on this day — only messages.</Card>
           ) : (
@@ -432,11 +401,22 @@ export const DayView: React.FC = () => {
       <DayTodo />
 
       {editable && basket.length > 0 && sequence.length + messages.length > 0 && (
-        <Card className="mt-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <button
+          type="button"
+          onClick={() => openSheet({ kind: 'basket' })}
+          className="mt-3 flex min-h-[56px] w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 text-left md:hidden"
+        >
+          <Inbox className="h-5 w-5 shrink-0 text-slate-500" />
+          <span className="flex-1 text-[16px] font-semibold text-slate-900">Basket · {basket.length} waiting to plan</span>
+          <ChevronRight className="h-5 w-5 text-slate-400" />
+        </button>
+      )}
+      {editable && basket.length > 0 && sequence.length + messages.length > 0 && (
+        <Card className="mt-6 hidden flex-wrap items-center justify-between gap-3 p-4 md:flex">
           <div className="flex items-center gap-3">
             <Inbox className="h-6 w-6 text-slate-500" />
             <div>
-              <div className="text-[17px] font-semibold text-slate-900">Plan-later basket</div>
+              <div className="text-[17px] font-semibold text-slate-900">Basket</div>
               <div className="text-[15px] text-slate-600">{basket.length} dealerships waiting to be planned</div>
             </div>
           </div>
@@ -473,7 +453,7 @@ export const DayView: React.FC = () => {
 };
 
 const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout, slots }) => {
-  const { date, today, readOnly, openSheet, basket, nowMin } = useMyPlan();
+  const { date, today, readOnly, openSheet, basket, nowMin, viewUser, user, setDate, setView } = useMyPlan();
   // Once the leave time has passed today, the useful headline is when you'll be home.
   const onTheRoad = date === today && layout.leaveBy !== undefined && layout.homeAt !== undefined && nowMin >= layout.leaveBy;
   const scheduled = slots.filter(s => s.status !== 'skipped');
@@ -489,24 +469,62 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
     if (isPast) {
       return <EmptyState icon={<Clock className="h-7 w-7" />} title="Nothing was planned on this day" />;
     }
+    if (readOnly) {
+      return (
+        <EmptyState
+          icon={<CalendarPlus className="h-7 w-7" />}
+          title={`${viewUser.firstName} has nothing planned ${date === today ? 'today' : `for ${formatDayLong(date)}`}.`}
+          action={
+            <Button
+              variant="primary"
+              size="lg"
+              icon={<Star className="h-5 w-5" />}
+              onClick={() => openSheet({ kind: 'add', preset: { planLater: true, priorityFrom: `${user.firstName} ${user.lastName}`, nonce: Date.now() } })}
+            >
+              Suggest a priority
+            </Button>
+          }
+        />
+      );
+    }
+    if (isWeekend(date)) {
+      return (
+        <EmptyState
+          icon={<CalendarDays className="h-7 w-7" />}
+          title="It's the weekend"
+          text="Want to get next week ready?"
+          action={
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                setDate(nextWeekday(date));
+                setView('week');
+              }}
+            >
+              Plan my week
+            </Button>
+          }
+        />
+      );
+    }
+    const isToday = date === today;
     return (
       <EmptyState
         icon={<CalendarPlus className="h-7 w-7" />}
-        title={`Nothing planned for ${date === today ? 'today' : formatDayLong(date)}`}
-        text="Add a dealership, or pull something in from your plan-later basket."
+        title={isToday ? 'Nothing planned today' : `Nothing planned for ${formatDayLong(date)} yet`}
+        text={isToday ? 'Add a visit or call, or put a dealership from your basket on today.' : undefined}
         action={
-          readOnly ? undefined : (
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button variant="primary" size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => openSheet({ kind: 'addchoose', date })}>
-                Add to my plan
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button variant="primary" size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => openSheet({ kind: 'addchoose', date })}>
+              Add
+            </Button>
+            {isToday && basket.length > 0 && (
+              <Button variant="secondary" size="lg" icon={<Inbox className="h-5 w-5" />} onClick={() => openSheet({ kind: 'basket' })}>
+                Open basket ({basket.length})
               </Button>
-              {basket.length > 0 && (
-                <Button variant="secondary" size="lg" icon={<Inbox className="h-5 w-5" />} onClick={() => openSheet({ kind: 'basket' })}>
-                  From basket ({basket.length})
-                </Button>
-              )}
-            </div>
-          )
+            )}
+          </div>
         }
       />
     );
@@ -514,7 +532,7 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
 
   const parts = [
     visits ? `${visits} visit${visits === 1 ? '' : 's'}` : '',
-    calls ? `${calls} call${calls === 1 ? '' : 's'} / Meet${calls === 1 ? '' : 's'}` : '',
+    calls ? `${calls} call${calls === 1 ? '' : 's'} or Google Meet${calls === 1 ? '' : 's'}` : '',
     meetings ? `${meetings} meeting${meetings === 1 ? '' : 's'}` : '',
     msgs ? `${msgs} email${msgs === 1 ? '' : 's'} / text${msgs === 1 ? '' : 's'}` : ''
   ].filter(Boolean);
@@ -571,6 +589,7 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
 
       {!isPast && layout.warnings.length > 0 && (
         <div className="mt-4 space-y-2">
+          <Hint id="H6" due={!readOnly} />
           {layout.warnings.slice(0, 3).map((w, i) => (
             <div key={i} className="rounded-xl border border-amber-300 bg-amber-50 p-3">
               <div className="flex items-start gap-2 text-[15px] text-amber-950">
@@ -580,7 +599,7 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
               {!readOnly && w.slotId && (
                 <div className="mt-2 flex flex-wrap gap-2 pl-7">
                   <Button variant="secondary" onClick={() => openSheet({ kind: 'move', slotId: w.slotId! })}>
-                    Move or change
+                    Can't make it?
                   </Button>
                   <Button variant="ghost" onClick={() => openSheet({ kind: 'edit', slotId: w.slotId! })}>
                     Edit
@@ -621,18 +640,63 @@ const EarlierGap: React.FC = () => {
   );
 };
 
+/**
+ * Joining from My Plan is how we know a meeting happened. An internal meeting
+ * counts as done; a Google Meet with a dealer becomes "happening now", and the
+ * rep still says how it went afterwards.
+ */
+export function joinMeeting(slot: PlanSlot) {
+  const at = new Date().toISOString();
+  if (slot.status !== 'planned') return;
+  if (slot.target.kind === 'block') updateSlot(slot.id, { status: 'done', joinedAt: at, completedAt: at }, { undoable: false });
+  else updateSlot(slot.id, { status: 'in_progress', checkInAt: at, joinedAt: at }, { undoable: false });
+}
+
+/** About to start: a Google Meet or online meeting in the next 5 minutes, with Join right here. */
+const JoinSoon: React.FC<{ slot: PlanSlot; start: number }> = ({ slot, start }) => {
+  const { nowMin } = useMyPlan();
+  const mins = start - nowMin;
+  const url = slot.meetUrl ?? (slot.target.kind === 'block' ? undefined : 'https://meet.google.com/new');
+  return (
+    <Card className="mb-3 flex flex-wrap items-center gap-3 border-blue-300 bg-blue-50 p-4" role="status">
+      <Video className="h-6 w-6 shrink-0 text-blue-700" />
+      <div className="min-w-[12rem] flex-1 text-[16px] text-blue-950">
+        <span className="font-bold">{slot.target.name}</span> {mins > 0 ? `starts in ${mins} min` : mins === 0 ? 'starts now' : `started ${-mins} min ago`} ({format12h(start)})
+      </div>
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer" onClick={() => joinMeeting(slot)} className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-brand px-5 text-[16px] font-semibold text-onaccent hover:bg-brand-hover">
+          <Video className="h-5 w-5" /> {slot.meetUrl ? 'Join' : 'Start Google Meet'}
+        </a>
+      ) : (
+        <Button variant="primary" onClick={() => joinMeeting(slot)}>
+          I've joined
+        </Button>
+      )}
+    </Card>
+  );
+};
+
 /** First visit: offer the short tour in one line instead of opening it unasked. */
-const TourHint: React.FC = () => {
-  const { user, openSheet } = useMyPlan();
+const TourHint: React.FC<{ due: boolean }> = ({ due }) => {
+  const { openSheet, hints } = useMyPlan();
+  const on = useHint('H1', due);
+  if (!on) return null;
   return (
     <Card className="mb-3 flex items-center gap-2 border-blue-200 bg-blue-50 p-2 pl-4">
       <span className="min-w-0 flex-1 text-[15px] text-blue-950">
         <span className="font-semibold">New to My Plan?</span> A 1-minute tour shows the basics.
       </span>
-      <Button variant="soft" className="!px-3" onClick={() => openSheet({ kind: 'walkthrough' })}>
+      <Button
+        variant="soft"
+        className="!px-3"
+        onClick={() => {
+          hints.close('H1', true);
+          openSheet({ kind: 'walkthrough' });
+        }}
+      >
         Show me
       </Button>
-      <button type="button" aria-label="Not now" title="Not now" onClick={() => updateSettings(user.id, { walkthroughDone: true })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-blue-900 hover:bg-blue-100">
+      <button type="button" aria-label="Not now" title="Not now" onClick={() => hints.close('H1', false)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-blue-900 hover:bg-blue-100">
         <X className="h-5 w-5" />
       </button>
     </Card>
@@ -641,7 +705,8 @@ const TourHint: React.FC = () => {
 
 /** Things on today's plan whose time has passed and haven't been logged. */
 const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<string, number> }> = ({ slots, layout, sendAt }) => {
-  const { openSheet } = useMyPlan();
+  const { openSheet, readOnly, viewUser } = useMyPlan();
+  const followHint = useFollowHint();
   const [all, setAll] = useState(false);
   const shown = all ? slots : slots.slice(0, 2);
   return (
@@ -649,7 +714,11 @@ const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<s
       <h2 className="flex items-center gap-2 text-[17px] font-bold text-slate-900">
         <History className="h-5 w-5 text-amber-700" /> Still to log
       </h2>
-      <p className="mt-0.5 text-[15px] text-slate-700">{slots.length === 1 ? 'This time has passed.' : 'These times have passed.'} Say how it went, or that it didn't happen.</p>
+      <Hint id="H3" due={!readOnly} className="mt-2" />
+      <p className="mt-0.5 text-[15px] text-slate-700">
+        {slots.length === 1 ? 'This time has passed.' : 'These times have passed.'}{' '}
+        {readOnly ? `${viewUser.firstName} hasn't logged ${slots.length === 1 ? 'it' : 'them'} yet.` : "Say how it went, or that it didn't happen."}
+      </p>
       <ul className="mt-2 divide-y divide-amber-200/70">
         {shown.map(s => {
           const t = layout.timings[s.id];
@@ -666,8 +735,16 @@ const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<s
                   </div>
                 )}
               </div>
+              {!readOnly && (
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" className="!px-3" onClick={() => openSheet({ kind: 'outcome', slotId: s.id })}>
+                <Button
+                  variant="secondary"
+                  className="!px-3"
+                  onClick={() => {
+                    followHint('H3');
+                    openSheet({ kind: 'outcome', slotId: s.id });
+                  }}
+                >
                   {msg ? 'Mark as sent' : s.target.kind === 'block' ? 'Log it' : 'How did it go?'}
                 </Button>
                 {s.target.kind !== 'block' && (
@@ -676,6 +753,7 @@ const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<s
                   </Button>
                 )}
               </div>
+              )}
             </li>
           );
         })}
@@ -692,12 +770,14 @@ const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<s
 
 const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, layout }) => {
   const ctx = useMyPlan();
-  const { openSheet, contacts } = ctx;
+  const { openSheet, contacts, readOnly, viewUser } = ctx;
+  const followHint = useFollowHint();
+  const h2 = useHint('H2', !readOnly && !!target && target.target.kind === 'dealership' && target.how === 'in_person' && target.status !== 'in_progress');
   if (!target) {
     return (
       <Card className="mt-4 flex items-center gap-3 border-emerald-200 bg-emerald-50 p-4">
         <CheckCircle2 className="h-7 w-7 text-emerald-600" />
-        <div className="text-[17px] font-semibold text-emerald-900">All done for today. Nice work!</div>
+        <div className="text-[17px] font-semibold text-emerald-900">{readOnly ? `${viewUser.firstName} is done for today.` : 'All done for today. Nice work!'}</div>
       </Card>
     );
   }
@@ -745,6 +825,7 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
             href={target.meetUrl}
             target="_blank"
             rel="noreferrer"
+            onClick={() => joinMeeting(target)}
             className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[17px] font-semibold text-onaccent shadow-sm hover:bg-brand-hover"
           >
             <Video className="h-5 w-5" /> Join meeting
@@ -763,7 +844,14 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
         <Button variant={target.how === 'meet' && target.meetUrl ? 'secondary' : 'primary'} size="lg" onClick={() => openSheet({ kind: 'outcome', slotId: target.id })} icon={<CheckCircle2 className="h-5 w-5" />}>
           Log it
         </Button>
-        {target.how === 'meet' && !target.meetUrl && <p className="self-center text-[15px] text-slate-600">Join from the link in your calendar invite.</p>}
+        {target.how === 'meet' && !target.meetUrl && (
+          <>
+            <Button variant="secondary" size="lg" onClick={() => joinMeeting(target)} icon={<Video className="h-5 w-5" />}>
+              I've joined
+            </Button>
+            <p className="self-center text-[15px] text-slate-600">Join from the link in your calendar invite.</p>
+          </>
+        )}
       </>
     );
   } else if (target.how === 'in_person') {
@@ -786,12 +874,22 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
             href={mapsUrl(target)}
             target="_blank"
             rel="noreferrer"
-            onClick={() => updateSlot(target.id, { leftAt: new Date().toISOString() }, { undoable: false })}
+            onClick={() => {
+              followHint('H2');
+              updateSlot(target.id, { leftAt: new Date().toISOString() }, { undoable: false });
+            }}
             className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[17px] font-semibold text-onaccent shadow-sm hover:bg-brand-hover"
           >
             <MapPin className="h-5 w-5" /> Start driving
           </a>
-          <Button variant="secondary" size="lg" onClick={checkIn}>
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={() => {
+              followHint('H2');
+              checkIn();
+            }}
+          >
             I've arrived
           </Button>
         </>
@@ -817,6 +915,7 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
           href={target.meetUrl ?? 'https://meet.google.com/new'}
           target="_blank"
           rel="noreferrer"
+          onClick={() => joinMeeting(target)}
           className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[17px] font-semibold text-onaccent shadow-sm hover:bg-brand-hover"
         >
           <Video className="h-5 w-5" /> {target.meetUrl ? 'Join meeting' : 'Start Google Meet'}
@@ -852,7 +951,11 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
 
   return (
     <div className="mt-4 scroll-mt-20 outline-none" id="next-up" tabIndex={-1}>
-      <h2 className="mb-2 text-[17px] font-bold text-slate-900">{target.status === 'in_progress' ? 'Happening now' : 'Next up'}</h2>
+      <h2 className="mb-2 text-[17px] font-bold text-slate-900">
+        {target.status === 'in_progress' ? 'Happening now' : 'Next up'}
+        {readOnly ? ` for ${viewUser.firstName}` : ''}
+      </h2>
+      {h2 && <HintCard id="H2" className="mb-2" />}
       <SlotCard
         slot={target}
         start={timing?.start}
@@ -860,12 +963,22 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
         highlight
         hideActions
         footer={
+          readOnly ? (
+            <p className="text-[15px] text-slate-600">
+              {target.checkInAt
+                ? `Checked in at ${format12h(isoToLocalMin(target.checkInAt, ctx.repZone))}.`
+                : target.leftAt
+                  ? `Set off at ${format12h(isoToLocalMin(target.leftAt, ctx.repZone))}.`
+                  : 'Not started yet.'}
+            </p>
+          ) : (
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {actions}
             <Button variant="ghost" onClick={() => openSheet(target.target.kind === 'block' ? { kind: 'edit', slotId: target.id } : { kind: 'move', slotId: target.id })}>
-              {target.target.kind === 'block' ? 'Change or remove' : "Can't do it?"}
+              {target.target.kind === 'block' ? 'Change or remove' : "Can't make it?"}
             </Button>
           </div>
+          )
         }
       />
     </div>
@@ -879,8 +992,23 @@ const DayTodo: React.FC = () => {
     a => a.userId === viewUser.id && !a.done && a.dueDate && (a.dueDate === date || (date === today && a.dueDate < today))
   );
   if (items.length === 0) return null;
+  const overdue = items.filter(a => a.dueDate! < today).length;
   return (
     <>
+      {/* Phones: one line that opens the list, so the day itself stays short. */}
+      <button
+        type="button"
+        onClick={() => openSheet({ kind: 'todo' })}
+        className="mt-6 flex min-h-[56px] w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 text-left md:hidden"
+      >
+        <ListTodo className="h-5 w-5 shrink-0 text-blue-600" />
+        <span className="flex-1 text-[16px] font-semibold text-slate-900">
+          {items.length} to-do{items.length === 1 ? '' : 's'} {date === today ? 'today' : 'on this day'}
+          {overdue > 0 && <span className="ml-2 rounded-full bg-rose-50 px-2 py-0.5 text-[13px] font-semibold text-rose-700">{overdue} overdue</span>}
+        </span>
+        <ChevronRight className="h-5 w-5 text-slate-400" />
+      </button>
+      <div className="hidden md:block">
       <SectionTitle
         right={
           <Button variant="ghost" onClick={() => openSheet({ kind: 'todo' })} icon={<ListTodo className="h-5 w-5" />}>
@@ -905,6 +1033,7 @@ const DayTodo: React.FC = () => {
           </label>
         ))}
       </Card>
+      </div>
     </>
   );
 };

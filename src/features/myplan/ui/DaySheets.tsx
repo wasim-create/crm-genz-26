@@ -9,6 +9,7 @@ import { format12h, formatDayShort, toHHMM, toMin, weekDates } from '../engine/t
 import { layoutDay, nudgedTime, replanPreview, roundUp5 } from '../engine/schedule';
 import { hasDayLunchOverride, lunchFor, setDayLunch, updateSlot, upsertSlots, useMyPlanState } from '../data/store';
 import { BandChip, Button, Card, Checkbox, Segmented, Sheet, WorkChip } from './primitives';
+import { HelpPanel, Term } from './HelpUI';
 import { useMyPlan } from './context';
 import { mapsUrl, productName } from './slotHelpers';
 import { isKeyDecisionMaker } from '../../../data/jobTitles';
@@ -37,14 +38,22 @@ export const QuickViewSheet: React.FC<{ dealershipId?: string; groupId?: string;
   const address = d ? [d.address, d.city, `${d.state} ${d.zipCode}`].filter(Boolean).join(', ') : g ? [g.hqAddress, g.hqCity, g.hqState].filter(Boolean).join(', ') : '';
 
   return (
-    <Sheet title={d ? d.dealershipName : g!.name} onClose={onClose} closeOnOutside summary={d ? `${d.city}, ${d.state}` : `Dealer group · ${rooftops.length} rooftops`}>
+    <Sheet title={d ? d.dealershipName : g!.name} onClose={onClose} closeOnOutside summary={d ? `${d.city}, ${d.state}` : <>Dealer group · {rooftops.length} <Term word="Rooftops">rooftops</Term></>}>
       <div className="space-y-4">
         <Card className="space-y-2 p-4">
           <div className="flex flex-wrap items-center gap-2">
             {d && workTypeForStage(d.stage) && <WorkChip workType={workTypeForStage(d.stage)!} />}
-            {d && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[14px] font-semibold text-slate-700">{d.stage}</span>}
+            {d && (
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[14px] font-semibold text-slate-700">
+                <Term word={d.stage} />
+              </span>
+            )}
             {d && miles !== undefined && <BandChip band={distanceBand(miles, engine)} miles={miles} />}
-            {d?.heatLevel === 'Hot' && <span className="rounded-full bg-rose-100 px-2 text-[13px] font-bold text-rose-700">HOT</span>}
+            {d?.heatLevel === 'Hot' && !/hot/i.test(d.stage) && (
+              <span className="rounded-full bg-rose-100 px-2 text-[13px] font-bold text-rose-700">
+                <Term word="HOT" />
+              </span>
+            )}
           </div>
           {address && (
             <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[16px] text-blue-700 underline">
@@ -59,7 +68,7 @@ export const QuickViewSheet: React.FC<{ dealershipId?: string; groupId?: string;
           {d && (
             <div className="text-[15px] text-slate-600">
               {d.dealershipType}
-              {d.groupName ? ` · ${d.groupName}` : ''} · {d.usedCarsOnLot} used cars · F&I: {d.fiSystem || '—'}
+              {d.groupName ? ` · ${d.groupName}` : ''} · {d.usedCarsOnLot} used cars · <Term word="F&I system">F&I</Term>: {d.fiSystem || '—'}
               {owner ? ` · Owner: ${owner.firstName} ${owner.lastName}` : ''}
             </div>
           )}
@@ -199,6 +208,7 @@ export const TimeSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
   return (
     <Sheet
       title={`Change time: ${slot.target.name}`}
+      helpPanel={close => <HelpPanel topic="order" onClose={close} />}
       onClose={onClose}
       summary={`Now ${format12h(current)} · ${formatDayShort(date)}`}
       footer={
@@ -209,7 +219,7 @@ export const TimeSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
     >
       <div className="space-y-5">
         <div>
-          <div className="mb-2 text-[17px] font-bold text-slate-900">Earlier or later</div>
+          <div className="mb-2 text-[17px] font-bold text-slate-900">Move to a different time</div>
           <div className="flex flex-wrap gap-2">
             {chips.map(c => (
               <button
@@ -237,7 +247,7 @@ export const TimeSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
           <div className="text-[20px] font-extrabold text-slate-900">{format12h(actual)}</div>
           {actual !== target && <p className="text-amber-800">That’s the earliest you can get there after the stop before it.</p>}
           {pushedLater > 0 && <p className="text-slate-700">This moves {pushedLater} later stop{pushedLater === 1 ? '' : 's'} too.</p>}
-          {slot.locked && <p className="text-indigo-800">This was a locked appointment — it stays locked at the new time.</p>}
+          {slot.locked && <p className="text-indigo-800">This was booked with the dealer, so it stays booked at the new time.</p>}
         </Card>
         {newWarnings.map((w, i) => (
           <div key={i} className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[15px] text-amber-950">
@@ -334,6 +344,7 @@ export const ReplanSheet: React.FC<{ date: string; onClose: () => void }> = ({ d
   return (
     <Sheet
       title="Re-plan the rest of my day"
+      helpPanel={close => <HelpPanel topic="late" onClose={close} />}
       onClose={onClose}
       footer={
         preview.changes.length > 0 ? (
@@ -362,7 +373,7 @@ export const ReplanSheet: React.FC<{ date: string; onClose: () => void }> = ({ d
         </Card>
       ) : (
         <div className="space-y-2">
-          <p className="text-[16px] text-slate-700">Here’s how the rest of your day would look from where you are now. Locked appointments don’t move.</p>
+          <p className="text-[16px] text-slate-700">Here’s how the rest of your day would look from where you are now. Booked times don’t move.</p>
           {preview.changes.map(c => (
             <Card key={c.slotId} className="flex items-center justify-between gap-3 p-4">
               <span className="text-[17px] font-semibold text-slate-900">{c.name}</span>

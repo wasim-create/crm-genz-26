@@ -82,7 +82,7 @@ export function workTypeForStage(stage: string): WorkType | null {
 
 export const WORK_TYPE_LABEL: Record<WorkType, string> = {
   prospect: 'Prospect',
-  signup: 'Sign-up & Onboarding',
+  signup: 'Signing up',
   client: 'Client',
   group: 'Dealer group',
   block: 'Other'

@@ -37,7 +37,7 @@ export const DealershipPlanPanel: React.FC<{ dealership: Dealership; user: User 
       })}
       {inBasket && (
         <div className="flex items-center gap-1.5 text-sm text-slate-700">
-          <Inbox className="h-4 w-4" /> In your plan-later basket
+          <Inbox className="h-4 w-4" /> In your basket
         </div>
       )}
       {aps.length > 0 && (

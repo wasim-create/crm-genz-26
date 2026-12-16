@@ -4,7 +4,7 @@
 // us (Prospect, Signing up, Client…) and its street, so neighbours on the same
 // road can't be mixed up.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, LocateFixed, MapPin, Navigation, Plus, Search } from 'lucide-react';
 import { ProspectForm } from '../../../components/forms/ProspectForm';
 import { HiddenMatch, isMineActive, relationshipOf, RelTone, searchDealerships, streetLine } from '../engine/logSearch';
@@ -13,6 +13,7 @@ import { isMessage } from '../engine/tasks';
 import { format12h } from '../engine/time';
 import { distanceText, LatLng, whereAmI, WhereCandidate } from '../engine/whereAmI';
 import { Button, Card, Sheet } from './primitives';
+import { HelpPanel } from './HelpUI';
 import { useMyPlan } from './context';
 import { buildLoggedSlot } from './logVisit';
 
@@ -84,6 +85,12 @@ export const LogPickerSheet: React.FC<{ onClose: () => void }> = ({ onClose }) =
   const recent = [...mine].sort((a, b) => (b.lastTouchpointDate ?? '').localeCompare(a.lastTouchpointDate ?? '')).map(d => d.id);
   const answer = whereAmI({ mine, stops, nowMin: ctx.nowMin, position, recent, accuracy });
   const choose = answer.alsoHere.length > 0;
+  // No location and nothing on today's plan: say what to do, and put the cursor in the search box.
+  const nothingToGoOn = status !== 'asking' && !answer.best && answer.plan.length === 0;
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (nothingToGoOn) searchRef.current?.focus({ preventScroll: true });
+  }, [nothingToGoOn]);
 
   const log = (c: { dealership: Dealership; slotId?: string }, notes?: string) => {
     const planned = c.slotId ?? stops.find(s => s.dealershipId === c.dealership.id)?.slotId;
@@ -179,7 +186,7 @@ export const LogPickerSheet: React.FC<{ onClose: () => void }> = ({ onClose }) =
   }
 
   return (
-    <Sheet title="Log a visit or call" onClose={onClose}>
+    <Sheet title="Log a visit or call" onClose={onClose} helpPanel={close => <HelpPanel topic="unplanned" onClose={close} />}>
       <div className="space-y-5">
         <div className="flex items-center gap-2 text-[14px] text-slate-600" role="status">
           {status === 'asking' && (
@@ -221,6 +228,8 @@ export const LogPickerSheet: React.FC<{ onClose: () => void }> = ({ onClose }) =
           <BigChoice key={c.dealership.id} c={c} primary={false} />
         ))}
 
+        {nothingToGoOn && <p className="text-[16px] text-slate-800">Search for the dealership you're at, or add a new one.</p>}
+
         {answer.plan.length > 0 && (
           <section>
             <h3 className="mb-1 text-[15px] font-bold text-slate-900">{answer.best ? 'Somewhere else on today’s plan?' : 'Today’s plan'}</h3>
@@ -237,6 +246,7 @@ export const LogPickerSheet: React.FC<{ onClose: () => void }> = ({ onClose }) =
           <label className="relative mb-2 block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
             <input
+              ref={searchRef}
               value={q}
               onChange={e => setQ(e.target.value)}
               placeholder="Name, street, ZIP, contact or group"

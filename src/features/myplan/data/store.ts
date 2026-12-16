@@ -5,6 +5,7 @@
 // Google Tasks through the connector interface.
 
 import { useSyncExternalStore } from 'react';
+import { logUsage, undoKey } from './usage';
 import { ActionPoint, EditLogEntry, LunchSettings, MyPlanSettings, PlanSlot } from '../types';
 import { mockGoogleTasks, resetMockGoogle, TasksConnector } from '../connectors/googleConnectors';
 import { buildSeed, SeedInput } from './seed';
@@ -173,8 +174,13 @@ export function setDayLunch(userId: string, dates: string[], lunch: LunchSetting
 
 // ---------- toasts & undo ----------
 
+let lastUndoKey = 'other';
 export function showToast(text: string, opts: { points?: number; canUndo?: boolean } = {}) {
   toastSeq += 1;
+  if (opts.canUndo) {
+    lastUndoKey = undoKey(text);
+    logUsage('undoable', lastUndoKey);
+  }
   set({ toast: { id: toastSeq, text, points: opts.points, canUndo: !!opts.canUndo } }, { persist: false });
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => set({ toast: undefined }, { persist: false }), opts.canUndo ? 7000 : 4000);
@@ -188,6 +194,7 @@ function snapshot() {
 
 export function undo() {
   if (!undoSnapshot) return;
+  logUsage('undo', lastUndoKey);
   set({ slots: undoSnapshot.slots, actionPoints: undoSnapshot.actionPoints, toast: undefined });
   undoSnapshot = null;
   scheduleTasksSync();
@@ -221,6 +228,13 @@ export function updateSlot(id: string, patch: Partial<PlanSlot>, opts: { message
     )
   });
   if (opts.message) showToast(opts.message, { canUndo: opts.undoable !== false });
+}
+
+/** Apply the same kind of quiet change to several items at once (no undo step, no message). */
+export function patchSlotsQuietly(patches: { id: string; patch: Partial<PlanSlot> }[]) {
+  if (!patches.length) return;
+  const byId = new Map(patches.map(p => [p.id, p.patch]));
+  set({ slots: state.slots.map(s => (byId.has(s.id) ? stamp({ ...s, ...byId.get(s.id)! }) : s)) });
 }
 
 export function removeSlot(id: string) {
