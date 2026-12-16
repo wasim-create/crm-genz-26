@@ -11,9 +11,11 @@ import type { Activity } from '../../../types/crm';
 import { indexForTime, insertAt } from '../engine/schedule';
 import { addDays, format12h, toHHMM, toMin } from '../engine/time';
 import { removeSlot, showToast, submitWriteback, updateSlot, upsertSlots } from '../data/store';
+import { logUsage } from '../data/usage';
 import type { BlockType, HowType, PlanSlot } from '../types';
 import { useMyPlan } from './context';
 import { Button, Card, ChoiceCard, Sheet } from './primitives';
+import { HelpPanel } from './HelpUI';
 import { newId } from './slotHelpers';
 import { instantAt } from '../engine/timezones';
 
@@ -60,7 +62,7 @@ export const AddChooserSheet: React.FC<{ date?: string; insertIndex?: number; on
     );
   }
   return (
-    <Sheet title="What are you adding?" onClose={onClose}>
+    <Sheet title="What are you adding?" onClose={onClose} helpPanel={close => <HelpPanel topic="adding" onClose={close} />}>
       <div className="space-y-3">
         <ChoiceCard
           onClick={() => openSheet({ kind: 'add', preset: { date: day, insertIndex, nonce: Date.now() } })}
@@ -215,6 +217,7 @@ export const BlockSheet: React.FC<{ date?: string; slotId?: string; past?: boole
       return;
     }
     const id = existing?.id ?? newId('slot');
+    if (!existing) logUsage('add_done');
     const batch = repeat && !existing ? newId('rep') : undefined;
     const first = { ...build(id, date, existing), ...(batch ? { batchId: batch } : {}) };
     const list = place1(first);
@@ -260,6 +263,7 @@ export const BlockSheet: React.FC<{ date?: string; slotId?: string; past?: boole
   return (
     <Sheet
       title={sheetTitle}
+      helpPanel={close => <HelpPanel topic="adding" onClose={close} />}
       onClose={props.onClose}
       footer={
         readOnly ? undefined : (

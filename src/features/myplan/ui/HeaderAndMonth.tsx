@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, CircleHelp, Eye, Inbox, ListTodo, MoreHorizontal, Plus, Settings, Star, WifiOff } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck, CircleHelp, LifeBuoy, Eye, Inbox, ListTodo, MoreHorizontal, Plus, Settings, Star, WifiOff } from 'lucide-react';
 import { User } from '../../../types/crm';
 import { addDays, formatDayLong, parseISODate, startOfWeek, toISODate, weekDates } from '../engine/time';
 import { isScheduled } from '../engine/schedule';
 import { useMyPlanState } from '../data/store';
 import { Button, Card, WORK_STYLE } from './primitives';
+import { Hint, useFollowHint } from './HelpUI';
 import { useMyPlan } from './context';
 import { WorkType } from '../types';
 
@@ -69,6 +70,14 @@ export const Header: React.FC<{ viewers: User[]; onViewUser: (id: string) => voi
   const state = useMyPlanState();
   const offline = state.simulateOffline || !state.online;
   const todo = state.actionPoints.filter(a => a.userId === viewUser.id && !a.done && a.dueDate && a.dueDate <= today).length;
+  const followHint = useFollowHint();
+  // The basket as it was when this person's plan opened: a new item is what the H7 hint is about.
+  const basketAtStart = useRef(basket.length);
+  const basketOwner = useRef(viewUser.id);
+  if (basketOwner.current !== viewUser.id) {
+    basketOwner.current = viewUser.id;
+    basketAtStart.current = basket.length;
+  }
 
   const shift = (dir: 1 | -1) => {
     if (view === 'day') setDate(addDays(date, dir));
@@ -137,17 +146,29 @@ export const Header: React.FC<{ viewers: User[]; onViewUser: (id: string) => voi
           <Button variant="secondary" aria-label={`To do, ${todo} due`} onClick={() => openSheet({ kind: 'todo' })} icon={<ListTodo className="h-5 w-5" />}>
             To do{todo ? <span className="ml-1 rounded-full bg-danger px-2 text-[13px] text-onaccent">{todo}</span> : null}
           </Button>
-          <Button variant="secondary" aria-label={`Basket, ${basket.length} waiting to plan`} onClick={() => openSheet({ kind: 'basket' })} icon={<Inbox className="h-5 w-5" />}>
+          <Button
+            variant="secondary"
+            aria-label={`Basket, ${basket.length} waiting to plan`}
+            onClick={() => {
+              followHint('H7');
+              openSheet({ kind: 'basket' });
+            }}
+            icon={<Inbox className="h-5 w-5" />}
+          >
             Basket <span className="ml-1 rounded-full bg-slate-100 px-2 text-[13px]">{basket.length}</span>
           </Button>
           <MoreMenu
             items={[
+              { label: 'Help', icon: <LifeBuoy className="h-5 w-5" />, onSelect: () => openSheet({ kind: 'help' }) },
               { label: 'How My Plan works', icon: <CircleHelp className="h-5 w-5" />, onSelect: () => openSheet({ kind: 'walkthrough', start: view === 'week' ? 3 : 0 }) },
               ...(!readOnly ? [{ label: 'My Plan settings', icon: <Settings className="h-5 w-5" />, onSelect: () => openSheet({ kind: 'settings' }) }] : [])
             ]}
           />
         </div>
       </div>
+
+      {/* First time something goes in the basket: say where it went. */}
+      <Hint id="H7" due={!readOnly && basket.length > basketAtStart.current} className="lg:ml-auto lg:max-w-md" />
 
       {readOnly && (
         <Card className="flex flex-wrap items-center justify-between gap-3 border-indigo-200 bg-indigo-50 p-3">

@@ -93,6 +93,16 @@ export const WeekView: React.FC = () => {
 
   return (
     <div className="pb-24">
+      {!readOnly && days.every(d => daySlots(d).filter(s => s.status !== 'skipped').length === 0) && (
+        <Card className="mb-4 flex flex-wrap items-center gap-3 border-blue-200 bg-blue-50 p-4">
+          <p className="min-w-[14rem] flex-1 text-[16px] text-blue-950">Nothing planned this week yet. Drag dealerships from your basket onto a day, or tap + on a day.</p>
+          {basket.length > 0 && (
+            <Button variant="secondary" icon={<Inbox className="h-5 w-5" />} onClick={() => openSheet({ kind: 'basket' })}>
+              Open basket ({basket.length})
+            </Button>
+          )}
+        </Card>
+      )}
       <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragEnd={onDragEnd}>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
           {/* Basket */}

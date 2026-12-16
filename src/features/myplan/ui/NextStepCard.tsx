@@ -15,6 +15,7 @@ import { indexForTime, insertAt, layoutDay, suggestPlacements } from '../engine/
 import { addSlots, submitWriteback, upsertSlots } from '../data/store';
 import { hasKeyfetch } from '../services/suggestions';
 import { Button, Card, Segmented, Sheet } from './primitives';
+import { HelpPanel } from './HelpUI';
 import { useMyPlan } from './context';
 import { newId } from './slotHelpers';
 
@@ -416,6 +417,7 @@ export const NextStepSheet: React.FC<{ dealershipId: string; onClose: () => void
   return (
     <Sheet
       title={`What's next with ${d.dealershipName}`}
+      helpPanel={close => <HelpPanel topic="basket" onClose={close} />}
       summary={d.stage}
       onClose={onClose}
       footer={

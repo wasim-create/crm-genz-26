@@ -18,7 +18,9 @@ import { RelChip } from './LogPickerSheet';
 import { addActionPoints, dismissToast, isOffline, submitWriteback, updateActionPoint, updateSlot, upsertSlots, useMyPlanState } from '../data/store';
 import { buildWriteback, describeTask, suggestActionPoints, suggestStageChange } from '../services/writeback';
 import { todosDoneByVisit } from '../engine/todoMatch';
+import { logUsage } from '../data/usage';
 import { Button, Card, Checkbox, Segmented, Sheet } from './primitives';
+import { Hint, HelpPanel, TermText, useFollowHint } from './HelpUI';
 import { useMyPlan } from './context';
 import { ContactsEditor, TasksEditor } from './parts';
 import { newId, productName } from './slotHelpers';
@@ -134,6 +136,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
   // Results the rep has actually picked: nothing counts as "Done" until they say so.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(slot?.status === 'done' ? (slot.tasks ?? []).map(t => t.taskId) : []));
   const [askResult, setAskResult] = useState(false);
+  const followHint = useFollowHint();
   // Open to-dos for this dealership: tick the ones this visit took care of.
   const openTodos = useMemo(
     () => (dealership && !wasDone ? state.actionPoints.filter(a => !a.done && a.dealershipId === dealership.id && a.userId === slot?.userId) : []),
@@ -156,6 +159,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
   const setOutcome = (taskId: string, outcome: TaskOutcome) => {
     setTasks(ts => ts.map(t => (t.taskId === taskId ? { ...t, outcome } : t)));
     setPicked(p => new Set(p).add(taskId));
+    followHint('H4');
   };
   const listen = () => {
     if (listening) {
@@ -291,6 +295,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
     }
 
     const queued = submitWriteback(wb);
+    logUsage('log_saved', isDraft || slot.unplanned ? 'unplanned' : 'planned');
     const doneSlot: PlanSlot = { ...finalSlot, status: 'done', completedAt: nowISO, pointsAwarded: wb.totalPoints };
     let dayNow: PlanSlot[] | null = null;
     if (isDraft) {
@@ -435,6 +440,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
   return (
     <Sheet
       title={wasDone ? `Edit: ${slot.target.name}` : slot.unplanned ? 'Log a visit or call' : 'How did it go?'}
+      helpPanel={close => <HelpPanel topic="logging" onClose={close} />}
       summary={`${HOW_LABEL[spoke.how]} · ${slot.target.name}`}
       onClose={onClose}
       footer={
@@ -468,7 +474,10 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
             <span className="font-bold text-slate-900">{dealership.dealershipName}</span>
             <RelChip d={dealership} />
             <span className="text-slate-600">{streetLine(dealership)}</span>
-            <button type="button" onClick={() => ctx.openSheet({ kind: 'logpick' })} className="ml-auto min-h-[44px] cursor-pointer px-1 text-[15px] font-semibold text-blue-700 underline">
+            <button type="button" onClick={() => {
+                logUsage('not_this_one');
+                ctx.openSheet({ kind: 'logpick' });
+              }} className="ml-auto min-h-[44px] cursor-pointer px-1 text-[15px] font-semibold text-blue-700 underline">
               Not this one?
             </button>
           </div>
@@ -497,6 +506,7 @@ export const OutcomeSheet: React.FC<{ slotId: string; draft?: PlanSlot; onClose:
           </Card>
         )}
 
+        <Hint id="H4" due={!wasDone && ownPlan && tasks.length > 0} />
         {tasks.map(task => (
           <TaskOutcomeCard key={task.taskId} task={task} unpicked={!wasDone && !picked.has(task.taskId)} ask={askResult && unanswered.includes(task.taskId)} onChange={o => setOutcome(task.taskId, o)} />
         ))}
@@ -659,7 +669,7 @@ const TaskOutcomeCard: React.FC<{ task: SlotTask; unpicked?: boolean; ask?: bool
   const name = (id: string) => productName(catalog, id);
   return (
     <Card className={`p-4 ${ask ? 'border-amber-400 ring-2 ring-amber-200' : ''}`}>
-      <div className="mb-3 text-[18px] font-bold text-slate-900">{def?.label ?? task.taskId}</div>
+      <div className="mb-3 text-[18px] font-bold text-slate-900">{def ? <TermText text={def.label} /> : task.taskId}</div>
       {o.kind === 'simple' && (
         <div id={`result-${task.taskId}`}>
           <Segmented ariaLabel={`${def?.label ?? 'Result'}: how did it go?`} value={unpicked ? undefined : o.result} onChange={v => onChange({ kind: 'simple', result: v })} options={SIMPLE} />

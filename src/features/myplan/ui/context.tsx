@@ -45,6 +45,7 @@ export type SheetState =
   | { kind: 'time'; slotId: string }
   | { kind: 'lunch'; date: string }
   | { kind: 'replan'; date: string }
+  | { kind: 'help'; topic?: import('../help/articles').ArticleId }
   | { kind: 'nextstep'; dealershipId: string }
   | { kind: 'logpick' }
   | { kind: 'addchoose'; date?: string; insertIndex?: number }
@@ -100,6 +101,15 @@ export interface MyPlanContextValue {
   onOpenDealership: (d: Dealership) => void;
   /** When a form was opened from another screen: go to the My Plan screen. */
   showPlanPage?: () => void;
+  /** One-time hints: which is on screen, and how to claim or close one. */
+  hints: {
+    /** Goes up with each visit to My Plan, so hints whose moment has come ask again. */
+    visit: number;
+    active?: import('../help/articles').HintId;
+    claim: (id: import('../help/articles').HintId) => void;
+    close: (id: import('../help/articles').HintId, followed: boolean) => void;
+    reset: () => void;
+  };
   /** The rep's "Worth a look" card: one line on phones, in full below the day on bigger screens. */
   banner?: (mode: 'line' | 'full') => React.ReactNode;
 }

@@ -1,8 +1,8 @@
 // Small, accessible building blocks used across My Plan.
 // Big tap targets (≥ 48px), words with every icon, high contrast.
 
-import React, { useEffect, useRef } from 'react';
-import { ArrowLeft, Building2, Car, Coffee, Mail, MessageSquare, Phone, Users, Video, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Building2, CircleHelp, Car, Coffee, Mail, MessageSquare, Phone, Users, Video, X } from 'lucide-react';
 import { DistanceBand, HowType, WorkType } from '../types';
 import { HOW_LABEL, WORK_TYPE_LABEL } from '../engine/tasks';
 
@@ -101,9 +101,13 @@ export const Sheet: React.FC<{
   wide?: boolean;
   /** Read-only panels (details, basket): a click on the dark area beside it closes it. Forms keep what you typed. */
   closeOnOutside?: boolean;
+  /** The "?" in the header: help for this screen, shown in place so nothing typed is lost. */
+  helpPanel?: (close: () => void) => React.ReactNode;
   children: React.ReactNode;
-}> = ({ title, step, summary, onBack, onClose, footer, wide, closeOnOutside, children }) => {
+}> = ({ title, step, summary, onBack, onClose, footer, wide, closeOnOutside, helpPanel, children }) => {
   const root = useRef<HTMLDivElement>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpBtn = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -196,14 +200,33 @@ export const Sheet: React.FC<{
                 </div>
               )}
             </div>
+            {helpPanel && (
+              <button
+                ref={helpBtn}
+                type="button"
+                aria-label="Help with this screen"
+                aria-expanded={helpOpen}
+                title="Help"
+                onClick={() => setHelpOpen(o => !o)}
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${helpOpen ? 'bg-blue-50 text-blue-800' : 'text-slate-600 hover:bg-slate-100'}`}
+              >
+                <CircleHelp className="h-6 w-6" />
+              </button>
+            )}
             <Button variant="ghost" onClick={onClose} icon={<X className="h-5 w-5" />} aria-label="Close">
-              Close
+              <span className={helpPanel ? 'max-[380px]:sr-only' : undefined}>Close</span>
             </Button>
           </div>
           {summary && <div className="mx-auto max-w-2xl px-4 pb-2 text-center text-[14px] text-slate-600 md:max-w-none">{summary}</div>}
         </div>
         <div className="flex-1 overflow-y-auto [@media(max-height:500px)]:flex-none [@media(max-height:500px)]:overflow-visible">
-          <div className="mx-auto max-w-2xl px-4 py-5 md:max-w-none md:px-5">{children}</div>
+          <div className="mx-auto max-w-2xl px-4 py-5 md:max-w-none md:px-5">
+            {helpPanel && helpOpen && helpPanel(() => {
+              setHelpOpen(false);
+              helpBtn.current?.focus();
+            })}
+            {children}
+          </div>
         </div>
         {footer && (
           <div className="border-t border-slate-200 bg-white">

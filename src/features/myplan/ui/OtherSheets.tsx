@@ -16,6 +16,7 @@ import {
 } from '../data/store';
 import { GoogleTask } from '../connectors/googleConnectors';
 import { Button, Card, Checkbox, ChoiceCard, Segmented, Sheet } from './primitives';
+import { HelpPanel, UsageMeasures } from './HelpUI';
 import { useMyPlan } from './context';
 import { newId } from './slotHelpers';
 
@@ -72,7 +73,7 @@ export const TodoSheet: React.FC<{ onClose: () => void; dealershipId?: string }>
   const typed = title.trim().length > 0;
 
   return (
-    <Sheet title="To do" onClose={onClose} summary={<SyncBadge />}>
+    <Sheet title="To do" onClose={onClose} summary={<SyncBadge />} helpPanel={close => <HelpPanel topic="todos" onClose={close} />}>
       {!readOnly && (
         <Card className="mb-5 space-y-3 p-4">
           <div className="text-[17px] font-bold text-slate-900">What needs doing?</div>
@@ -157,7 +158,7 @@ export const TodoSheet: React.FC<{ onClose: () => void; dealershipId?: string }>
           </div>
         )
       )}
-      {mine.length === 0 && <p className="text-[16px] text-slate-600">Nothing to do. 🎉</p>}
+      {mine.length === 0 && <p className="text-[16px] text-slate-600">{readOnly ? 'Nothing to do.' : 'Nothing to do. Add one above, or tick off to-dos when you log a visit.'}</p>}
 
       <Button variant="ghost" className="mt-2" onClick={() => setShowGoogle(s => !s)}>
         {showGoogle ? 'Hide' : 'Show'} the Google Tasks side (demo)
@@ -228,7 +229,7 @@ const GoogleTasksDemo: React.FC = () => {
 export const BasketSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { basket, openSheet, readOnly, setView } = useMyPlan();
   return (
-    <Sheet title="Basket" onClose={onClose} closeOnOutside summary={`${basket.length} waiting to plan`}>
+    <Sheet title="Basket" onClose={onClose} closeOnOutside summary={`${basket.length} waiting to plan`} helpPanel={close => <HelpPanel topic="basket" onClose={close} />}>
       <p className="mb-4 text-[16px] text-slate-600">Dealerships you want to contact soon. Put each one on a day, or plan them all at once in “Plan my week”.</p>
       <Button
         variant="soft"
@@ -264,7 +265,7 @@ export const BasketSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         {basket.length === 0 && (
           <Card className="p-5 text-center text-[16px] text-slate-600">
             <Inbox className="mx-auto mb-2 h-8 w-8 text-slate-400" />
-            Empty. Tap “Plan later” on any dealership to drop it here.
+            Your basket is empty. Tap <strong className="font-semibold text-slate-800">Plan later</strong> on any dealership to keep it here until you pick a day.
           </Card>
         )}
       </div>
@@ -344,10 +345,18 @@ export const SettingsSheet: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           <div className="text-[17px] font-bold text-slate-900">Display & help</div>
           <Checkbox checked={settings.biggerText} onChange={v => set({ biggerText: v })} label="Bigger text" />
           <Checkbox checked={settings.aiSuggestions} onChange={v => set({ aiSuggestions: v })} label="Suggest dealerships to plan" hint="Turn off to plan completely by hand" />
-          <Button variant="secondary" onClick={() => openSheet({ kind: 'walkthrough' })}>
-            Replay the quick tour
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => openSheet({ kind: 'walkthrough' })}>
+              Replay the quick tour
+            </Button>
+            <Button variant="secondary" onClick={() => openSheet({ kind: 'help' })}>
+              Help
+            </Button>
+          </div>
+          <p className="text-[14px] text-slate-500">My Plan keeps a private usage log: which button, which screen and when. Never what you write.</p>
         </Card>
+
+        {['manager', 'team_lead', 'owner', 'executive', 'admin'].includes(user.role) && <UsageMeasures />}
 
         <Card className="space-y-3 p-4">
           <div className="text-[17px] font-bold text-slate-900">Google Tasks</div>

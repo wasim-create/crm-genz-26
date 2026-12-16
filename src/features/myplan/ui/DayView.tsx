@@ -1,36 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  CalendarPlus,
-  Car,
-  CheckCircle2,
-  Clock,
-  Coffee,
-  Home,
-  Inbox,
-  ListTodo,
-  Mail,
-  MapPin,
-  Phone,
-  Plus,
-  RefreshCw,
-  Send,
-  Timer,
-  Video,
-  X,
-  ClipboardCheck,
-  ChevronUp,
-  ChevronRight,
-  ChevronDown,
-  ArrowUp,
-  History
-} from 'lucide-react';
+import { AlertTriangle, CalendarPlus, Car, CheckCircle2, Clock, Coffee, Home, Inbox, ListTodo, Mail, MapPin, Phone, Plus, RefreshCw, Send, Timer, Video, X, ClipboardCheck, ChevronUp, ChevronRight, ChevronDown, ArrowUp, History, Star, CalendarDays } from 'lucide-react';
 import { PlanSlot } from '../types';
 import { DayLayout, dragIntent, holdRestOfDay, insertAt, isoToLocalMin, layoutDay, nudgedTime, replanPreview, suggestEarlierGap } from '../engine/schedule';
-import { addDays, format12h, formatDayLong, formatDuration, toHHMM } from '../engine/time';
+import { addDays, format12h, formatDayLong, formatDuration, isWeekend, nextWeekday, toHHMM } from '../engine/time';
 import { isClockChangeDay } from '../engine/timezones';
 import { arrowMove, updateActionPoint, updateSettings, updateSlot, upsertSlots, useMyPlanState } from '../data/store';
 import { Button, Card, EmptyState, SectionTitle } from './primitives';
+import { Hint, HintCard, useFollowHint, useHint } from './HelpUI';
 import { SlotCard } from './SlotCard';
 import { useMyPlan } from './context';
 import { mapsUrl } from './slotHelpers';
@@ -90,21 +66,15 @@ export const DayView: React.FC = () => {
 
   const refs = useRef(new Map<string, HTMLLIElement>());
   const [drag, setDrag] = useState<DragState | null>(null);
-  const [tipSeen, setTipSeen] = useState(() => {
+  const followHint = useFollowHint();
+  // Before hints had one home, this tip remembered itself here; someone who closed it then doesn't see it again.
+  const [tipSeen] = useState(() => {
     try {
       return localStorage.getItem(TIP_KEY) === '1';
     } catch {
       return true;
     }
   });
-  const dismissTip = () => {
-    setTipSeen(true);
-    try {
-      localStorage.setItem(TIP_KEY, '1');
-    } catch {
-      /* ignore */
-    }
-  };
 
   // ----- smart drag -----
   const intentFor = (d: DragState) => {
@@ -132,7 +102,7 @@ export const DayView: React.FC = () => {
     const belowId = lay.sequence[idx + 1];
     const h = (id?: string) => (id ? refs.current.get(id)?.offsetHeight ?? 180 : 180);
     setDrag({ id: slot.id, startY: e.clientY, dy: 0, aboveId, belowId, aboveH: h(aboveId), belowH: h(belowId) });
-    if (!tipSeen) dismissTip();
+    followHint('H5');
   };
 
   const moveDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -178,8 +148,10 @@ export const DayView: React.FC = () => {
     };
   };
 
-  const arrow = (slot: PlanSlot, dir: 'up' | 'down') =>
+  const arrow = (slot: PlanSlot, dir: 'up' | 'down') => {
+    followHint('H5');
     arrowMove(viewUser.id, date, slot.id, dir, `Moved ${slot.target.name} ${dir === 'up' ? 'earlier' : 'later'}. Times updated.`);
+  };
 
   // ----- banners -----
   const replan = isToday && !readOnly ? replanPreview(slots, ctx.layoutCtx(date)) : { changes: [] as unknown[] };
@@ -362,7 +334,7 @@ export const DayView: React.FC = () => {
         </Card>
       )}
 
-      {!readOnly && !ctx.settings.walkthroughDone && <TourHint />}
+      <TourHint due={!readOnly && !ctx.settings.walkthroughDone} />
       {showNext && !readOnly && (() => {
         const soon = startingSoon(sequence, id => lay.timings[id]?.start, nowMin);
         return soon ? <JoinSoon slot={soon} start={lay.timings[soon.id].start} /> : null;
@@ -386,16 +358,7 @@ export const DayView: React.FC = () => {
       {(sequence.length > 0 || messages.length > 0) && (
         <>
           <SectionTitle>Visits, calls and meetings</SectionTitle>
-          {editable && !tipSeen && sequence.length > 1 && (
-            <Card className="mb-3 flex items-start gap-3 border-blue-200 bg-blue-50 p-3 text-[15px] text-blue-950">
-              <span className="flex-1">
-                <span className="font-bold">Tip:</span> ▲ ▼ swap stops. Hold ⋮⋮ and drag to fine-tune the time.
-              </span>
-              <button type="button" aria-label="Dismiss tip" onClick={dismissTip} className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-blue-100">
-                <X className="h-5 w-5" />
-              </button>
-            </Card>
-          )}
+          <Hint id="H5" due={editable && !tipSeen && sequence.length > 1} className="mb-3" />
           {sequence.length === 0 ? (
             <Card className="p-4 text-[16px] text-slate-600">No visits or calls on this day — only messages.</Card>
           ) : (
@@ -490,7 +453,7 @@ export const DayView: React.FC = () => {
 };
 
 const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout, slots }) => {
-  const { date, today, readOnly, openSheet, basket, nowMin } = useMyPlan();
+  const { date, today, readOnly, openSheet, basket, nowMin, viewUser, user, setDate, setView } = useMyPlan();
   // Once the leave time has passed today, the useful headline is when you'll be home.
   const onTheRoad = date === today && layout.leaveBy !== undefined && layout.homeAt !== undefined && nowMin >= layout.leaveBy;
   const scheduled = slots.filter(s => s.status !== 'skipped');
@@ -506,24 +469,62 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
     if (isPast) {
       return <EmptyState icon={<Clock className="h-7 w-7" />} title="Nothing was planned on this day" />;
     }
+    if (readOnly) {
+      return (
+        <EmptyState
+          icon={<CalendarPlus className="h-7 w-7" />}
+          title={`${viewUser.firstName} has nothing planned ${date === today ? 'today' : `for ${formatDayLong(date)}`}.`}
+          action={
+            <Button
+              variant="primary"
+              size="lg"
+              icon={<Star className="h-5 w-5" />}
+              onClick={() => openSheet({ kind: 'add', preset: { planLater: true, priorityFrom: `${user.firstName} ${user.lastName}`, nonce: Date.now() } })}
+            >
+              Suggest a priority
+            </Button>
+          }
+        />
+      );
+    }
+    if (isWeekend(date)) {
+      return (
+        <EmptyState
+          icon={<CalendarDays className="h-7 w-7" />}
+          title="It's the weekend"
+          text="Want to get next week ready?"
+          action={
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                setDate(nextWeekday(date));
+                setView('week');
+              }}
+            >
+              Plan my week
+            </Button>
+          }
+        />
+      );
+    }
+    const isToday = date === today;
     return (
       <EmptyState
         icon={<CalendarPlus className="h-7 w-7" />}
-        title={`Nothing planned for ${date === today ? 'today' : formatDayLong(date)}`}
-        text="Add a dealership, or put something from your basket on today."
+        title={isToday ? 'Nothing planned today' : `Nothing planned for ${formatDayLong(date)} yet`}
+        text={isToday ? 'Add a visit or call, or put a dealership from your basket on today.' : undefined}
         action={
-          readOnly ? undefined : (
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button variant="primary" size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => openSheet({ kind: 'addchoose', date })}>
-                Add to my plan
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button variant="primary" size="lg" icon={<Plus className="h-5 w-5" />} onClick={() => openSheet({ kind: 'addchoose', date })}>
+              Add
+            </Button>
+            {isToday && basket.length > 0 && (
+              <Button variant="secondary" size="lg" icon={<Inbox className="h-5 w-5" />} onClick={() => openSheet({ kind: 'basket' })}>
+                Open basket ({basket.length})
               </Button>
-              {basket.length > 0 && (
-                <Button variant="secondary" size="lg" icon={<Inbox className="h-5 w-5" />} onClick={() => openSheet({ kind: 'basket' })}>
-                  From basket ({basket.length})
-                </Button>
-              )}
-            </div>
-          )
+            )}
+          </div>
         }
       />
     );
@@ -588,6 +589,7 @@ const DaySummary: React.FC<{ layout: DayLayout; slots: PlanSlot[] }> = ({ layout
 
       {!isPast && layout.warnings.length > 0 && (
         <div className="mt-4 space-y-2">
+          <Hint id="H6" due={!readOnly} />
           {layout.warnings.slice(0, 3).map((w, i) => (
             <div key={i} className="rounded-xl border border-amber-300 bg-amber-50 p-3">
               <div className="flex items-start gap-2 text-[15px] text-amber-950">
@@ -675,17 +677,26 @@ const JoinSoon: React.FC<{ slot: PlanSlot; start: number }> = ({ slot, start }) 
 };
 
 /** First visit: offer the short tour in one line instead of opening it unasked. */
-const TourHint: React.FC = () => {
-  const { user, openSheet } = useMyPlan();
+const TourHint: React.FC<{ due: boolean }> = ({ due }) => {
+  const { openSheet, hints } = useMyPlan();
+  const on = useHint('H1', due);
+  if (!on) return null;
   return (
     <Card className="mb-3 flex items-center gap-2 border-blue-200 bg-blue-50 p-2 pl-4">
       <span className="min-w-0 flex-1 text-[15px] text-blue-950">
         <span className="font-semibold">New to My Plan?</span> A 1-minute tour shows the basics.
       </span>
-      <Button variant="soft" className="!px-3" onClick={() => openSheet({ kind: 'walkthrough' })}>
+      <Button
+        variant="soft"
+        className="!px-3"
+        onClick={() => {
+          hints.close('H1', true);
+          openSheet({ kind: 'walkthrough' });
+        }}
+      >
         Show me
       </Button>
-      <button type="button" aria-label="Not now" title="Not now" onClick={() => updateSettings(user.id, { walkthroughDone: true })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-blue-900 hover:bg-blue-100">
+      <button type="button" aria-label="Not now" title="Not now" onClick={() => hints.close('H1', false)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-blue-900 hover:bg-blue-100">
         <X className="h-5 w-5" />
       </button>
     </Card>
@@ -695,6 +706,7 @@ const TourHint: React.FC = () => {
 /** Things on today's plan whose time has passed and haven't been logged. */
 const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<string, number> }> = ({ slots, layout, sendAt }) => {
   const { openSheet, readOnly, viewUser } = useMyPlan();
+  const followHint = useFollowHint();
   const [all, setAll] = useState(false);
   const shown = all ? slots : slots.slice(0, 2);
   return (
@@ -702,6 +714,7 @@ const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<s
       <h2 className="flex items-center gap-2 text-[17px] font-bold text-slate-900">
         <History className="h-5 w-5 text-amber-700" /> Still to log
       </h2>
+      <Hint id="H3" due={!readOnly} className="mt-2" />
       <p className="mt-0.5 text-[15px] text-slate-700">
         {slots.length === 1 ? 'This time has passed.' : 'These times have passed.'}{' '}
         {readOnly ? `${viewUser.firstName} hasn't logged ${slots.length === 1 ? 'it' : 'them'} yet.` : "Say how it went, or that it didn't happen."}
@@ -724,7 +737,14 @@ const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<s
               </div>
               {!readOnly && (
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" className="!px-3" onClick={() => openSheet({ kind: 'outcome', slotId: s.id })}>
+                <Button
+                  variant="secondary"
+                  className="!px-3"
+                  onClick={() => {
+                    followHint('H3');
+                    openSheet({ kind: 'outcome', slotId: s.id });
+                  }}
+                >
                   {msg ? 'Mark as sent' : s.target.kind === 'block' ? 'Log it' : 'How did it go?'}
                 </Button>
                 {s.target.kind !== 'block' && (
@@ -751,6 +771,8 @@ const StillToLog: React.FC<{ slots: PlanSlot[]; layout: DayLayout; sendAt: Map<s
 const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, layout }) => {
   const ctx = useMyPlan();
   const { openSheet, contacts, readOnly, viewUser } = ctx;
+  const followHint = useFollowHint();
+  const h2 = useHint('H2', !readOnly && !!target && target.target.kind === 'dealership' && target.how === 'in_person' && target.status !== 'in_progress');
   if (!target) {
     return (
       <Card className="mt-4 flex items-center gap-3 border-emerald-200 bg-emerald-50 p-4">
@@ -852,12 +874,22 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
             href={mapsUrl(target)}
             target="_blank"
             rel="noreferrer"
-            onClick={() => updateSlot(target.id, { leftAt: new Date().toISOString() }, { undoable: false })}
+            onClick={() => {
+              followHint('H2');
+              updateSlot(target.id, { leftAt: new Date().toISOString() }, { undoable: false });
+            }}
             className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[17px] font-semibold text-onaccent shadow-sm hover:bg-brand-hover"
           >
             <MapPin className="h-5 w-5" /> Start driving
           </a>
-          <Button variant="secondary" size="lg" onClick={checkIn}>
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={() => {
+              followHint('H2');
+              checkIn();
+            }}
+          >
             I've arrived
           </Button>
         </>
@@ -923,6 +955,7 @@ const NextCard: React.FC<{ target?: PlanSlot; layout: DayLayout }> = ({ target, 
         {target.status === 'in_progress' ? 'Happening now' : 'Next up'}
         {readOnly ? ` for ${viewUser.firstName}` : ''}
       </h2>
+      {h2 && <HintCard id="H2" className="mb-2" />}
       <SlotCard
         slot={target}
         start={timing?.start}

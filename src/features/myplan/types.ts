@@ -174,6 +174,8 @@ export interface MyPlanSettings {
   reminderAsked: boolean;
   walkthroughDone: boolean;
   aiSuggestions: boolean;
+  /** One-time hints already closed (H2…H7). */
+  hintsSeen?: string[];
 }
 
 export interface EngineSettings {

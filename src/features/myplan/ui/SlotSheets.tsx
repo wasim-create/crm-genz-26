@@ -9,6 +9,7 @@ import { checkDuplicates, indexForTime, insertAt, layoutDay, sendTimeAdvice, sug
 import { toMin } from '../engine/time';
 import { addSlots, moveSlotToDay, removeSlot, reorderWithinDay, updateSlot, upsertSlots } from '../data/store';
 import { Button, Card, Checkbox, ChoiceCard, Segmented, Sheet } from './primitives';
+import { HelpPanel } from './HelpUI';
 import { useMyPlan } from './context';
 import { ContactsEditor, DayChooser, HowPicker, TasksEditor } from './parts';
 import { newId } from './slotHelpers';
@@ -71,6 +72,7 @@ export const EditSlotSheet: React.FC<{ slotId: string; onClose: () => void }> = 
   return (
     <Sheet
       title={`Change: ${original.target.name}`}
+      helpPanel={close => <HelpPanel topic="order" onClose={close} />}
       onClose={onClose}
       summary={`${HOW_LABEL[draft.how]}${draft.date ? ` · ${formatDayShort(draft.date)}` : ' · In basket'}`}
       footer={
@@ -199,7 +201,7 @@ export const MoveSheet: React.FC<{ slotId: string; onClose: () => void }> = ({ s
   };
 
   return (
-    <Sheet title={`Can't make it: ${slot.target.name}`} onClose={onClose} onBack={mode !== 'menu' ? () => setMode('menu') : undefined}>
+    <Sheet title={`Can't make it: ${slot.target.name}`} onClose={onClose} onBack={mode !== 'menu' ? () => setMode('menu') : undefined} helpPanel={close => <HelpPanel topic="late" onClose={close} />}>
       {mode === 'menu' && (
         <div className="space-y-2">
           {isToday && !isMessage(slot.how) && (

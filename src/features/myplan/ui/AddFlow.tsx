@@ -4,6 +4,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Building2, CheckCircle2, Compass, Inbox, Info, ListChecks, MapPin, Plus, Radar as RadarIcon, Search, SlidersHorizontal, Sparkles, Users, X } from 'lucide-react';
+import { logUsage, noteAddBack } from '../data/usage';
 import { ProspectForm } from '../../../components/forms/ProspectForm';
 import { ZONE_SHORT } from '../engine/timezones';
 import { Dealership, DealerGroup } from '../../../types/crm';
@@ -15,6 +16,7 @@ import { checkDuplicates, indexForTime, insertAt, layoutDay, PlacementSuggestion
 import { addSlots, upsertSlots } from '../data/store';
 import { contactsFor } from '../data/seed';
 import { BandChip, Button, Card, Checkbox, ChoiceCard, HOW_ICON, Segmented, Sheet, WorkChip } from './primitives';
+import { HelpPanel, Term } from './HelpUI';
 import { AddPreset, useMyPlan } from './context';
 import { ContactsEditor, DayChooser, HowPicker, TasksEditor } from './parts';
 import { draftSlotForDealership, draftSlotForGroup, newId, productName } from './slotHelpers';
@@ -131,7 +133,11 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
   const step = steps[Math.min(stepIndex, steps.length - 1)];
   const visibleSteps = steps.filter(s => s !== 'done');
   const go = (delta: number) => setStepIndex(i => Math.max(0, Math.min(steps.length - 1, i + delta)));
-  const back = () => (stepIndex === 0 || step === 'done' ? onClose() : go(-1));
+  const back = () => {
+    noteAddBack();
+    if (stepIndex === 0 || step === 'done') onClose();
+    else go(-1);
+  };
 
   const setDraftPatch = (patch: Partial<PlanSlot>) =>
     setDraft(d => {
@@ -168,6 +174,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
 
   // --- confirm ---
   const confirm = () => {
+    logUsage('add_done');
     if (planLater && draft) {
       const slot: PlanSlot = {
         ...draft,
@@ -402,6 +409,7 @@ export const AddFlow: React.FC<{ preset?: AddPreset; onClose: () => void }> = ({
   return (
     <Sheet
       title={titles[step]}
+      helpPanel={close => <HelpPanel topic="adding" onClose={close} />}
       step={step !== 'done' && visibleSteps.length > 1 ? { current: visibleSteps.indexOf(step) + 1, total: visibleSteps.length } : undefined}
       summary={step !== 'start' ? summary : undefined}
       onBack={step === 'done' ? undefined : back}
@@ -720,7 +728,7 @@ const Picker: React.FC<{
         </div>
       ) : (
         <Card className="mb-3 flex items-center justify-between gap-2 border-blue-200 bg-blue-50 p-3">
-          <span className="text-[16px] font-semibold text-blue-900">Prospect pool — closest first. Planning one claims it for you.</span>
+          <span className="text-[16px] font-semibold text-blue-900"><Term word="Prospect pool" /> — closest first. Planning one claims it for you.</span>
           <Button variant="secondary" onClick={() => setShowPool(false)}>
             Back to my list
           </Button>

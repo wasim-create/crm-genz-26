@@ -35,13 +35,15 @@ function clientVisit(): PlanSlot {
 }
 
 test('client visit write-back: upsell statuses, products, refill action point, activity and points', () => {
+  // The demo's launch window moves with the real date; pin it around this test's date.
+  const bonuses = INITIAL_PRODUCT_BONUSES.map(x => (x.id === 'pb_ceramic' ? { ...x, startDate: '2026-10-01', endDate: '2026-12-31' } : x));
   const result = buildWriteback({
     slot: clientVisit(),
     user: kelley,
     dealerships: INITIAL_DEALERSHIPS,
     catalog: PRODUCT_CATALOG,
     gameRules: INITIAL_GAME_RULES,
-    productBonuses: INITIAL_PRODUCT_BONUSES,
+    productBonuses: bonuses,
     startedAt: '11:00',
     now: '2026-11-06T11:40:00.000Z'
   });
